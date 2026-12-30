@@ -1,3 +1,4 @@
+import type { Appearance } from './appearance'
 import type { GameData, Patch } from './table'
 
 export interface Project {
@@ -14,6 +15,8 @@ export type ProjectSelection =
   | { status: 'invalid'; message: string }
 
 export interface BalanceApi {
+  getAppearance(): Promise<Appearance>
+  setAppearance(settings: Appearance): Promise<void>
   selectProject(): Promise<ProjectSelection>
   openSample(): Promise<ProjectSelection>
   reloadProject(session: string): Promise<ProjectSelection>

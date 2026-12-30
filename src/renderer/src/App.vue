@@ -2,6 +2,7 @@
 import { defineAsyncComponent, ref, shallowRef } from 'vue'
 import { FolderOpen, Layers, Play } from '@lucide/vue'
 import type { Project } from '../../shared/project'
+import GlobalSettings from './GlobalSettings.vue'
 import './style.css'
 
 const Workspace = defineAsyncComponent(() => import('./Workspace.vue'))
@@ -25,7 +26,7 @@ async function open(sample: boolean) {
   <Workspace v-if="project" :initial="project" />
   <main v-else class="welcome">
     <section>
-      <div class="brand"><Layers :size="34" /> Balance</div>
+      <div class="brand"><Layers :size="34" /> Balance<span class="spacer"></span><GlobalSettings /></div>
       <h1>Godot 数值表编辑器</h1>
       <p>在本机编辑、校验和导出怪物数值。</p>
       <div class="launch-actions">

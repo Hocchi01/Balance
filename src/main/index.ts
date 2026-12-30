@@ -1,13 +1,32 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { defaultAppearance, isAccent, type Appearance } from '../shared/appearance'
 import type { Project, ProjectSelection } from '../shared/project'
 
 app.setName('Balance')
 
+function loadAppearance(file: string): Appearance {
+  try {
+    const { theme, accent } = JSON.parse(readFileSync(file, 'utf8'))
+    return {
+      theme: theme === 'light' ? 'light' : defaultAppearance.theme,
+      accent: isAccent(accent) ? accent : defaultAppearance.accent,
+    }
+  } catch {
+    return defaultAppearance
+  }
+}
+
+const backgrounds = { dark: '#14171c', light: '#f3f6fa' }
+
 function createWindow() {
   const window = new BrowserWindow({
     width: 1120, height: 740, minWidth: 760, minHeight: 480,
-    title: 'Balance', backgroundColor: '#14171c', autoHideMenuBar: true,
+    title: 'Balance', autoHideMenuBar: true,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? backgrounds.dark : backgrounds.light,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'), backgroundThrottling: true,
       nodeIntegration: false, contextIsolation: true, sandbox: true,
@@ -33,21 +52,43 @@ else {
     owner?.focus()
   })
   app.whenReady().then(() => {
+    const settingsFile = join(app.getPath('userData'), 'settings.json')
+    let appearance = loadAppearance(settingsFile)
+    nativeTheme.themeSource = appearance.theme
     let service: Promise<import('./projects').Projects> | undefined
     const projects = () => service ??= import('./projects').then(({ Projects }) =>
       new Projects(app.getPath('userData'), join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'sample')),
     )
     let busy = false
-    function handle(channel: string, run: (owner: BrowserWindow, session: string, patches: unknown) => Promise<unknown>) {
-      ipcMain.handle(channel, async (event, session, patches) => {
+    function handle(channel: string, run: (owner: BrowserWindow, argument: string, payload: unknown) => Promise<unknown>) {
+      ipcMain.handle(channel, async (event, argument, payload) => {
         const owner = BrowserWindow.fromWebContents(event.sender)
         if (!owner || event.senderFrame !== owner.webContents.mainFrame) throw Error('请求来源无效')
         if (busy) throw Error('正在处理上一次操作')
         busy = true
-        try { return await run(owner, session, patches) }
+        try { return await run(owner, argument, payload) }
         finally { busy = false }
       })
     }
+    handle('settings:getAppearance', async () => appearance)
+    handle('settings:setAppearance', async (owner, theme, accent) => {
+      if (theme !== 'light' && theme !== 'dark') throw Error('无效的主题')
+      if (!isAccent(accent)) throw Error('无效的主题色')
+      const next = { theme, accent } satisfies Appearance
+      const temp = settingsFile + '.' + randomUUID() + '.tmp'
+      try {
+        await writeFile(temp, JSON.stringify(next), { flag: 'wx', mode: 0o600 })
+        await rename(temp, settingsFile)
+      } catch (error) {
+        await rm(temp, { force: true })
+        throw error
+      }
+      if (appearance.theme !== theme) {
+        nativeTheme.themeSource = theme
+        if (!owner.isDestroyed()) owner.setBackgroundColor(backgrounds[theme])
+      }
+      appearance = next
+    })
     handle('project:select', async (owner): Promise<ProjectSelection> => {
       const result = await dialog.showOpenDialog(owner, {
         title: '选择 Godot 项目目录', properties: ['openDirectory'],

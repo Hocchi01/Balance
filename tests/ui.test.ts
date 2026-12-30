@@ -3,19 +3,21 @@ import { test } from 'node:test'
 import { appendFile, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
+import { accents } from '../src/shared/appearance'
 import { bridge } from './bridge'
 import { fixture } from './fixture'
 
 test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
   const { home, file } = await fixture(t)
-  const api = await bridge(home)
+  const { api, nativeTheme } = await bridge(home)
+  assert.equal(nativeTheme.themeSource, 'dark')
   const source = await readFile(file, 'utf8')
   const browser = await chromium.launch({
     executablePath: process.env.BALANCE_CHROMIUM, headless: true,
     env: { ...process.env, TMPDIR: home, TMP: home, TEMP: home },
   })
   t.after(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1120, height: 740 } })
+  const page = await browser.newPage({ viewport: { width: 1120, height: 740 }, colorScheme: nativeTheme.themeSource })
   page.setDefaultTimeout(3500)
   const errors: string[] = []
   page.on('pageerror', e => { console.error(e); errors.push(e.message) })
@@ -30,6 +32,10 @@ test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
     Object.assign(window, { balance: Object.fromEntries(keys.map(key => [key, Reflect.get(window, key)])) })
   }, methods)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
+  async function choose(name: string) {
+    await button(name).click()
+    await page.getByRole('button', { name, exact: true, pressed: true }).waitFor()
+  }
   const tab = (name: string) => page.getByRole('tab', { name }).click()
   const cell = (r: number, c: number) => page.locator(`[data-r="${r}"][data-c="${c}"]`)
   async function checkBar(r: number, c: number, ratio: number) {
@@ -45,11 +51,25 @@ test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
     await press('Enter')
   }
   await page.goto('http://localhost/index.html')
+  await button('全局设置').click()
+  assert.equal(await button('深色').getAttribute('aria-pressed'), 'true')
+  assert.equal(await button('薄荷绿').getAttribute('aria-pressed'), 'true')
+  await choose('海洋蓝')
+  await choose('浅色')
+  const themeFile = resolve(home, 'settings.json')
+  assert.equal(nativeTheme.themeSource, 'light')
+  assert.deepEqual(JSON.parse(await readFile(themeFile, 'utf8')), { theme: 'light', accent: 'blue' })
+  await page.reload()
+  await button('全局设置').click()
+  assert.equal(await button('海洋蓝').getAttribute('aria-pressed'), 'true')
+  await press('Escape')
   await button('打开 Godot 项目').click()
   await page.getByText(/请选择包含 project.godot/).waitFor()
   await button('打开独立样例').click()
   await cell(1, 0).waitFor()
-  await page.screenshot({ path: '.local/grid.png' })
+  const rowColor = () => page.locator('.tabulator-row').first().evaluate(row => getComputedStyle(row).backgroundColor)
+  const light = await rowColor()
+  await page.screenshot({ path: '.local/grid-light.png' })
   await checkBar(1, 0, 60 / 240)
   await checkBar(4, 0, 1)
   await checkBar(0, 1, 10 / 20)
@@ -61,6 +81,30 @@ test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
   await input('25')
   await checkBar(1, 1, 1)
   await checkBar(4, 1, 20 / 25)
+  await button('全局设置').click()
+  assert.equal(await button('浅色').getAttribute('aria-pressed'), 'true')
+  await press('Control+z')
+  for (const mode of ['浅色', '深色']) {
+    await choose(mode)
+    const bars = new Set<string>()
+    for (const name of Object.values(accents)) {
+      await choose(name)
+      const color = await cell(1, 1).evaluate(el => getComputedStyle(el, '::before').backgroundColor)
+      bars.add(color)
+      const preview = page.locator('.theme-options [aria-pressed=true] .theme-preview span').first()
+      assert.equal(await preview.evaluate(el => getComputedStyle(el).backgroundColor), color)
+    }
+    assert.equal(bars.size, Object.keys(accents).length)
+  }
+  await choose('鸢尾紫')
+  await page.screenshot({ path: '.local/appearance.png' })
+  await button('关闭全局设置').click()
+  assert.equal(nativeTheme.themeSource, 'dark')
+  assert.deepEqual(JSON.parse(await readFile(themeFile, 'utf8')), { theme: 'dark', accent: 'violet' })
+  assert.notEqual(await rowColor(), light)
+  assert.equal(await cell(1, 1).innerText(), '25')
+  await checkBar(4, 1, 20 / 25)
+  await page.screenshot({ path: '.local/grid.png' })
   await tab('移动')
   await cell(1, 0).dblclick()
   await page.locator('.tabulator input').fill('95')

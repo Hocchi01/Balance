@@ -8,6 +8,7 @@ import {
 import { Sheet, fields, groups, constraint, type Field, type Group } from '../../shared/table'
 import type { Project } from '../../shared/project'
 import Grid from './Grid.vue'
+import GlobalSettings from './GlobalSettings.vue'
 
 const props = defineProps<{ initial: Project }>()
 const grid = ref<InstanceType<typeof Grid>>()
@@ -20,6 +21,7 @@ const selected = shallowRef<Field[]>([])
 const count = ref(0)
 const panel = ref('字段说明')
 const busy = ref(false)
+const settingsOpen = ref(false)
 const note = ref('')
 const failure = ref('')
 const factor = ref('1.1')
@@ -103,7 +105,10 @@ function closeGuard(event: BeforeUnloadEvent) {
   if (busy.value || dirty.value) {
     event.preventDefault()
     event.returnValue = false
-    if (!busy.value) modal.value = 'close'
+    if (!busy.value) {
+      settingsOpen.value = false
+      modal.value = 'close'
+    }
   }
 }
 function confirm() {
@@ -133,7 +138,7 @@ function confirm() {
   })
 }
 function shortcut(e: KeyboardEvent) {
-  if (!(e.ctrlKey || e.metaKey) || modal.value || busy.value) return
+  if (!(e.ctrlKey || e.metaKey) || modal.value || settingsOpen.value || busy.value) return
   const key = e.key.toLowerCase()
   if (key === 's') {
     e.preventDefault()
@@ -174,6 +179,7 @@ onBeforeUnmount(() => {
       <button @click="request('reload')" title="重新读取文件和本机草稿"><RefreshCw />重新载入</button>
       <button @click="request('sample')"><Play />独立样例</button>
       <button @click="request('switch')"><FolderOpen />切换项目</button>
+      <GlobalSettings v-model:open="settingsOpen" />
     </aside>
     <section class="desk">
       <TabsRoot v-model="group" class="views">

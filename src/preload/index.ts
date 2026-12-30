@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { BalanceApi } from '../shared/project'
 
 const api: BalanceApi = {
+  getAppearance: () => ipcRenderer.invoke('settings:getAppearance'),
+  setAppearance: ({ theme, accent }) => ipcRenderer.invoke('settings:setAppearance', theme, accent),
   selectProject: () => ipcRenderer.invoke('project:select'),
   openSample: () => ipcRenderer.invoke('project:sample'),
   reloadProject: session => ipcRenderer.invoke('project:reload', session),

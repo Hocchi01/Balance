@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import Module from 'node:module'
 import { resolve } from 'node:path'
 import type { BalanceApi } from '../src/shared/project'
+import type { Appearance } from '../src/shared/appearance'
 
 // Exercise the built preload and main handlers. Only native Electron surfaces are replaced.
 export async function bridge(home: string) {
@@ -9,9 +10,15 @@ export async function bridge(home: string) {
   let api!: BalanceApi
   const frame = {}
   const event = { senderFrame: frame, sender: {} }
+  const nativeTheme = {
+    themeSource: 'light' as Appearance['theme'],
+    get shouldUseDarkColors() { return this.themeSource === 'dark' },
+  }
   class WindowStub {
     webContents = { mainFrame: frame, setWindowOpenHandler() {}, on() {} }
     static fromWebContents() { return new WindowStub() }
+    isDestroyed() { return false }
+    setBackgroundColor() {}
     loadFile(path: string) { assert.equal(path, resolve('out/renderer/index.html')) }
   }
   const id = require.resolve('electron')
@@ -23,6 +30,7 @@ export async function bridge(home: string) {
       getPath: () => home, getAppPath: () => process.cwd(),
     },
     BrowserWindow: WindowStub,
+    nativeTheme,
     dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [home] }) },
     ipcMain: { handle: handlers.set.bind(handlers) },
     ipcRenderer: {
@@ -41,9 +49,11 @@ export async function bridge(home: string) {
     require(resolve('out/main/index.js'))
     require(resolve('out/preload/index.js'))
     await Promise.resolve()
-    assert.equal(handlers.size, 5)
+    assert.equal(handlers.size, 7)
     await assert.rejects(handlers.get('project:sample')!({ ...event, senderFrame: {} }), /请求来源无效/)
-    return api
+    await assert.rejects(handlers.get('settings:setAppearance')!(event, 'invalid', 'mint'), /无效的主题/)
+    await assert.rejects(handlers.get('settings:setAppearance')!(event, 'light', 'toString'), /无效的主题色/)
+    return { api, nativeTheme }
   } finally {
     require.cache[id] = original
   }
