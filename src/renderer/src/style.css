@@ -106,11 +106,17 @@ form input { width: 61px; height: 28px; background: var(--bg); color: var(--text
 .grid-wrap .tabulator-row .tabulator-cell[tabulator-field=id] { cursor: default; padding-left: 17px }
 .identity { height: 100%; line-height: 1.35; gap: 12px; font-size: 13px; font-weight: 500 }
 .identity small { display: block; margin-top: 2px; font: 11px ui-monospace, monospace }
+.grid-wrap .tabulator-cell[data-r]::before {
+  content: ''; position: absolute; left: 8px; top: 11px; bottom: 11px;
+  width: calc((100% - 16px) * var(--bar-ratio, 0));
+  background: #69abff42; border-radius: 3px; pointer-events: none;
+}
+.grid-wrap .tabulator-cell[data-r] > span { position: relative }
 .grid-wrap .tabulator-cell.locked { color: #586270; cursor: default }
 .grid-wrap .tabulator-cell.modified { color: var(--mint); background: #69e3b50d }
-.tabulator-cell.modified::before { content: ''; position: absolute; inset: 0 auto auto 0; border: 4px solid transparent; border-color: var(--mint) transparent transparent var(--mint) }
+.tabulator-cell.modified::after { content: ''; position: absolute; inset: 0 auto auto 0; border: 4px solid transparent; border-color: var(--mint) transparent transparent var(--mint) }
 .grid-wrap .tabulator-cell.invalid { color: var(--red); background: #e2605a1c }
-.tabulator-cell.invalid::before { border-color: var(--red) transparent transparent var(--red) }
+.tabulator-cell.invalid::after { border-color: var(--red) transparent transparent var(--red) }
 .grid-wrap .tabulator-cell.picked { box-shadow: inset 0 0 0 30px #7fe4c319 }
 .grid-wrap .tabulator-cell.cursor { outline: 2px solid var(--mint); outline-offset: -2px }
 .tabulator-cell input { position: absolute; inset: 2px; width: calc(100% - 4px); text-align: right; padding: 0 13px; background: #102520; outline: none; border: 0; border-radius: 0 }

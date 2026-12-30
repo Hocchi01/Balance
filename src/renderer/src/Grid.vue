@@ -15,6 +15,14 @@ const emit = defineEmits<{
 const host = ref<HTMLElement>()
 const columns = computed(() => columnsFor(props.group))
 const matrix = computed(() => rows.map(r => columns.value.map(c => c.cells.get(r.id))))
+const barRatios = computed(() => columns.value.map((_, c) => {
+  const values = matrix.value.map(row => {
+    const field = row[c]
+    return field && !props.errors.has(field.key) ? Number(props.sheet.value(field)) : 0
+  })
+  const max = Math.max(...values)
+  return values.map(value => max > 0 ? value / max : 0)
+}))
 let table: Tabulator | undefined
 let ready = false
 type Point = { r: number; c: number }
@@ -54,6 +62,7 @@ function paint() {
     const selected = (start.r - r) * (end.r - r) <= 0 && (start.c - c) * (end.c - c) <= 0
     cell.dataset.r = String(r)
     cell.dataset.c = String(c)
+    cell.style.setProperty('--bar-ratio', String(barRatios.value[c][r]))
     cell.classList.toggle('picked', selected)
     cell.classList.toggle('cursor', end.r === r && end.c === c)
     cell.classList.toggle('locked', !f)
