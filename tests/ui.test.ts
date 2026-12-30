@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { appendFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, cp, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
@@ -115,6 +115,38 @@ test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
   })
   await button('切换项目').click()
   await page.locator('.identity canvas').nth(1).waitFor()
+  await cell(1, 0).click()
+  await input('81')
+  await button('最近项目').click()
+  await button('取消').click()
+  await button('保存草稿').click()
+  await page.getByText('草稿已保存，源文件未改动').waitFor()
+  const iconsDirectory = selectedDirectory
+  selectedDirectory = home
+  await page.reload()
+  await page.getByText('已恢复本机草稿').waitFor()
+  assert.equal(await cell(1, 0).innerText(), '81')
+  await button('最近项目').click()
+  await page.locator('.recent-open').waitFor()
+  await page.screenshot({ path: '.local/recent.png' })
+  await page.setViewportSize({ width: 760, height: 480 })
+  await rename(iconsDirectory, iconsDirectory + '-moved')
+  await page.reload()
+  await page.getByRole('alert').filter({ hasText: '无法打开' }).waitFor()
+  await page.getByRole('button', { name: /从最近项目移除/ }).click()
+  await page.locator('.recent-open').waitFor({ state: 'detached' })
+  assert.deepEqual(await api.recentProjects(), [])
+  await rename(iconsDirectory + '-moved', iconsDirectory)
+  selectedDirectory = iconsDirectory
+  await button('打开 Godot 项目').click()
+  await page.getByText('已恢复本机草稿').waitFor()
+  await button('最近项目').click()
+  await page.locator('.recent-open').click()
+  await page.setViewportSize({ width: 1120, height: 740 })
+  await cell(1, 0).click()
+  await button('恢复原值').click()
+  await button('保存草稿').click()
+  await page.getByText('草稿已保存，源文件未改动').waitFor()
   const pixels = () => page.locator('.identity canvas').evaluateAll(nodes =>
     nodes.map(node => {
       const ctx = (node as HTMLCanvasElement).getContext('2d')!

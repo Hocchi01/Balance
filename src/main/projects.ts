@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, realpath, rename, rm } from 'node:fs/promises'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import Ajv from 'ajv'
 import schema from '../../sample/tools/tables/schemas/monsters.schema.json'
 import { checkPatches, Sheet, validPrecision, validSign, type GameData } from '../shared/table'
@@ -12,6 +12,8 @@ import { previousRules, splitSchema } from './schema'
 const marker = 'project.godot'
 const definition = 'tools/tables/schemas/monsters.schema.json'
 const table = 'data/monsters.json'
+const historyFile = 'recent-projects.json'
+const recentLimit = 10
 // Exclude optional display metadata from draft fingerprints.
 const baseRules = JSON.stringify(schema, null, 2) + '\n'
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -161,6 +163,34 @@ export class Projects {
   private active?: Session
   constructor(private home: string, private sample: string) {}
 
+  async recent(): Promise<string[]> {
+    try {
+      const paths: unknown = JSON.parse(await read(await rootOf(this.home), historyFile))
+      if (!Array.isArray(paths)) return []
+      return [...new Set(paths.filter((path): path is string =>
+        typeof path === 'string' && isAbsolute(path) && !path.includes('\0')))].slice(0, recentLimit)
+    } catch (err) {
+      if (missing(err) || err instanceof SyntaxError) return []
+      throw err
+    }
+  }
+
+  private async storeRecent(paths: string[]) {
+    await replace(await rootOf(this.home), historyFile, JSON.stringify(paths), async () => {})
+  }
+
+  async forget(directory: string) {
+    const paths = await this.recent()
+    const next = paths.filter(path => path !== directory)
+    if (paths.length !== next.length) await this.storeRecent(next)
+    return next
+  }
+
+  async openRecent(directory: string) {
+    if (!(await this.recent()).includes(directory)) throw Error('最近项目记录已变化，请重新选择项目')
+    return this.select(directory)
+  }
+
   async openSample() {
     await mkdir(this.home, { recursive: true, mode: 0o700 })
     const home = await rootOf(this.home)
@@ -185,10 +215,24 @@ export class Projects {
         throw err
       }
     }
-    return this.select(directory)
+    return this.load(directory)
   }
 
   async select(directory: string): Promise<Project> {
+    const project = await this.load(directory)
+    try {
+      const paths = await this.recent()
+      if (paths[0] !== project.directory) {
+        const next = [project.directory, ...paths.filter(path => path !== project.directory)]
+        await this.storeRecent(next.slice(0, recentLimit))
+      }
+    } catch {
+      project.notice = [project.notice, '未能保存最近项目记录。'].filter(Boolean).join(' ')
+    }
+    return project
+  }
+
+  private async load(directory: string): Promise<Project> {
     const root = await rootOf(directory)
     const { data, revision, draftRevision, icons, matchesDraft } = await snapshot(root)
     const result: Project = { directory: root, session: randomUUID(), data }
@@ -210,7 +254,7 @@ export class Projects {
     return this.active
   }
   directory(session: string) { return this.current(session).directory }
-  reload(session: string) { return this.select(this.directory(session)) }
+  reload(session: string) { return this.load(this.directory(session)) }
 
   async save(session: string, patches: unknown) {
     const { directory, draftRevision } = this.current(session)

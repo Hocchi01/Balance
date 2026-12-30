@@ -117,6 +117,12 @@ else {
       }
       appearance = next
     })
+    handle('project:recent', async () => (await projects()).recent())
+    handle('project:forget', async (_, directory) => (await projects()).forget(directory))
+    handle('project:openRecent', (_, directory) => {
+      chosen = undefined
+      return selection(async () => (await projects()).openRecent(directory))
+    })
     handle('project:select', async (owner): Promise<ProjectSelection> => {
       chosen = undefined
       const result = await dialog.showOpenDialog(owner, {

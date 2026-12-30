@@ -59,6 +59,15 @@ h1 { font-size: 17px; font-weight: 550; margin: 25px 0 5px }
 .launch-actions, .actions { display: flex; gap: 10px; margin: 24px 0 14px }
 .launch-actions button { flex: 1; height: 38px }
 .welcome .skill-launch { width: 100%; margin-top: 18px; height: 35px }
+.welcome section { max-height: calc(100vh - 24px); overflow: auto }
+.recent-heading { margin: 18px 0 6px; font-size: 13px; font-weight: 550 }
+.recent-list { max-height: 196px; overflow: auto }
+.recent-list > div { display: flex; align-items: center; border-top: 1px solid var(--line) }
+.recent-list button { background: transparent; color: var(--dim); border: 0; padding: 0 7px }
+.recent-list .recent-open { flex: 1; min-width: 0; height: 48px; justify-content: start; text-align: left }
+.recent-open span { min-width: 0 }
+.recent-open strong, .recent-open small { display: block; text-overflow: ellipsis; overflow: hidden }
+.recent-open strong { color: var(--text); font-weight: 500 }
 .workspace {
   height: 100vh; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr);
   grid-template-rows: 54px minmax(0, 1fr) 27px;

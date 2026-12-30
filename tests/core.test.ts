@@ -17,6 +17,45 @@ const warden = [
   { key: 'warden_speed', value: '95' },
 ]
 
+test('重启后从最近项目恢复草稿，移除记录不影响项目和草稿', async t => {
+  const { home, projects, project } = await fixture(t)
+  await projects.reload(project.session)
+  assert.deepEqual(await projects.recent(), [])
+  const root = join(home, '游戏 A')
+  await fs.cp(project.directory, root, { recursive: true })
+  const opened = await projects.select(root)
+  await projects.save(opened.session, warden)
+  const restarted = new Projects(home, resolve('sample'))
+  const paths = await restarted.recent()
+  assert.deepEqual(paths, [opened.directory])
+  assert.deepEqual((await restarted.openRecent(paths[0])).draft, warden)
+  await assert.rejects(restarted.openRecent(project.directory), /最近项目记录/)
+  assert.deepEqual(await restarted.forget(paths[0]), [])
+  await assert.rejects(restarted.openRecent(paths[0]), /最近项目记录/)
+  assert.deepEqual((await restarted.select(root)).draft, warden)
+})
+
+test('最近项目去重、排序、限制数量，失效目录和异常历史不影响手动打开', async t => {
+  const { home, projects, project } = await fixture(t)
+  const paths = []
+  for (let i = 0; i < 11; i++) {
+    const root = join(home, 'game-' + i)
+    await fs.cp(project.directory, root, { recursive: true })
+    paths.unshift((await projects.select(root)).directory)
+  }
+  assert.deepEqual(await projects.recent(), paths.slice(0, 10))
+  await projects.openRecent(paths[1])
+  await projects.openSample()
+  await fs.rename(paths[1], join(home, 'moved'))
+  await assert.rejects(projects.openRecent(paths[1]))
+  await assert.rejects(projects.select(home))
+  assert.deepEqual(await projects.recent(), [paths[1], paths[0], ...paths.slice(2, 10)])
+  await fs.writeFile(join(home, 'recent-projects.json'), '{')
+  assert.deepEqual(await projects.recent(), [])
+  await projects.select(paths[0])
+  assert.deepEqual(await projects.recent(), [paths[0]])
+})
+
 test('五个视图恰好覆盖 33 个数值，键、类型、单位与只读位置正确', () => {
   const visible = groups.flatMap(group => columnsFor(group).flatMap(c => [...c.cells.values()]))
   assert.equal(visible.length, 33)

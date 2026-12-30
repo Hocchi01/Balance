@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef } from 'vue'
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import {
-  ArrowRight, Check, CheckCircle2, CircleAlert, Download, FolderOpen, Info, Layers, ListFilter,
+  ArrowRight, Check, CheckCircle2, CircleAlert, Download, FolderOpen, History, Info, Layers, ListFilter,
   Redo2, RefreshCw, RotateCcw, Save, Table2, Undo2, X, ChevronsUpDown, FileJson, Play,
 } from '@lucide/vue'
 import { Sheet, fields, groups, constraint, type Field, type Group } from '../../shared/table'
@@ -12,6 +12,7 @@ import SkillManager from './SkillManager.vue'
 import GlobalSettings from './GlobalSettings.vue'
 
 const props = defineProps<{ initial: Project }>()
+const emit = defineEmits<{ home: [] }>()
 const grid = ref<InstanceType<typeof Grid>>()
 const project = shallowRef(props.initial)
 const sheet = shallowRef(new Sheet(props.initial.data))
@@ -26,7 +27,7 @@ const settingsOpen = ref(false)
 const note = ref('')
 const failure = ref('')
 const factor = ref('1.1')
-const modal = ref<'' | 'export' | 'switch' | 'reload' | 'close' | 'sample'>('')
+const modal = ref<'' | 'export' | 'switch' | 'reload' | 'close' | 'sample' | 'home'>('')
 const name = computed(() => project.value.directory.split(/[\\/]/).pop())
 const changes = computed(() => sheet.value.changes)
 const errors = computed(() => sheet.value.errors)
@@ -115,6 +116,7 @@ function closeGuard(event: BeforeUnloadEvent) {
 function confirm() {
   const action = modal.value
   modal.value = ''
+  if (action === 'home') return emit('home')
   if (action === 'close') {
     allowClose = true
     window.close()
@@ -180,6 +182,7 @@ onBeforeUnmount(() => {
       <SkillManager :key="project.session" :session="project.session" />
       <button @click="request('reload')" title="重新读取文件和本机草稿"><RefreshCw />重新载入</button>
       <button @click="request('sample')"><Play />独立样例</button>
+      <button @click="request('home')"><History />最近项目</button>
       <button @click="request('switch')"><FolderOpen />切换项目</button>
       <GlobalSettings v-model:open="settingsOpen" :dirty="dirty || busy" />
     </aside>

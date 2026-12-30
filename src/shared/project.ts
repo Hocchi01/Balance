@@ -38,6 +38,9 @@ export interface BalanceApi {
   getAppearance(): Promise<Appearance>
   setAppearance(settings: Appearance): Promise<void>
   selectProject(): Promise<ProjectSelection>
+  recentProjects(): Promise<string[]>
+  openRecent(directory: string): Promise<ProjectSelection>
+  forgetProject(directory: string): Promise<string[]>
   openSample(): Promise<ProjectSelection>
   reloadProject(session: string): Promise<ProjectSelection>
   saveDraft(session: string, patches: Patch[]): Promise<void>
