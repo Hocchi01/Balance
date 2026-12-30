@@ -1,3 +1,4 @@
+import type { Appearance } from './appearance'
 import type { GameData, Patch } from './table'
 
 export interface ProjectIcon {
@@ -32,6 +33,8 @@ export interface BalanceApi {
   selectSkillProject(): Promise<{ session: string; status: SkillStatus } | null>
   checkSkill(session: string): Promise<SkillStatus>
   installSkill(session: string): Promise<SkillStatus>
+  getAppearance(): Promise<Appearance>
+  setAppearance(settings: Appearance): Promise<void>
   selectProject(): Promise<ProjectSelection>
   openSample(): Promise<ProjectSelection>
   reloadProject(session: string): Promise<ProjectSelection>

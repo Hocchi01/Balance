@@ -93,10 +93,10 @@ function show() {
 
 <style scoped>
 .skill-launch small { margin-left: auto }
-.available { color: #ecc386 }
+.available { color: light-dark(#91540b, #ecc386) }
 .skill-dialog { width: min(90vw, 490px); max-height: 90vh; overflow: auto }
 h2, [role=status] { display: flex; align-items: center; gap: 8px }
-h2 svg { color: var(--mint) }
+h2 svg { color: var(--accent) }
 dl { display: grid; grid-template-columns: 1fr 1fr; padding-block: 14px; border-block: 1px solid var(--line); gap: 12px }
 dt { font-size: 12px; color: var(--dim) }
 dd { margin: 4px 0 0; font-size: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
