@@ -1,0 +1,11 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { BalanceApi } from '../shared/project'
+
+const api: BalanceApi = {
+  selectProject: () => ipcRenderer.invoke('project:select'),
+  openSample: () => ipcRenderer.invoke('project:sample'),
+  reloadProject: session => ipcRenderer.invoke('project:reload', session),
+  saveDraft: (session, patches) => ipcRenderer.invoke('project:draft', session, patches),
+  exportTable: (session, patches) => ipcRenderer.invoke('project:export', session, patches),
+}
+contextBridge.exposeInMainWorld('balance', api)

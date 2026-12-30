@@ -1,0 +1,437 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Balance · 怪物数值表",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "monsters"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "monsters": {
+      "type": "object",
+      "title": "怪物",
+      "additionalProperties": false,
+      "required": [
+        "slime",
+        "warden",
+        "crab",
+        "mushroom",
+        "slime_king"
+      ],
+      "properties": {
+        "slime": {
+          "type": "object",
+          "title": "史莱姆",
+          "additionalProperties": false,
+          "required": [
+            "health",
+            "damage",
+            "cooldown",
+            "hop_interval",
+            "hop_distance",
+            "hop_charge",
+            "hop_air",
+            "hop_height"
+          ],
+          "properties": {
+            "health": {
+              "title": "生命值",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 2000,
+              "multipleOf": 0.01,
+              "x-unit": "点",
+              "x-group": "基础属性",
+              "x-game-key": "slime_health"
+            },
+            "damage": {
+              "title": "攻击力",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "multipleOf": 0.01,
+              "x-unit": "点",
+              "x-group": "基础属性",
+              "x-game-key": "slime_damage"
+            },
+            "cooldown": {
+              "title": "攻击间隔",
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 5,
+              "multipleOf": 0.01,
+              "x-unit": "战斗秒",
+              "x-group": "基础属性",
+              "x-game-key": "slime_cooldown"
+            },
+            "hop_interval": {
+              "title": "跳跃间隔",
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 2,
+              "multipleOf": 0.01,
+              "x-unit": "战斗秒",
+              "x-group": "跳跃",
+              "x-game-key": "hop_interval"
+            },
+            "hop_distance": {
+              "title": "单跳距离",
+              "type": "integer",
+              "minimum": 8,
+              "maximum": 160,
+              "multipleOf": 1,
+              "x-unit": "场地像素",
+              "x-group": "跳跃",
+              "x-game-key": "hop_distance"
+            },
+            "hop_charge": {
+              "title": "蓄力时长",
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 1,
+              "multipleOf": 0.01,
+              "x-unit": "战斗秒",
+              "x-group": "跳跃",
+              "x-game-key": "hop_charge"
+            },
+            "hop_air": {
+              "title": "腾空时长",
+              "type": "number",
+              "minimum": 0.08,
+              "maximum": 1,
+              "multipleOf": 0.01,
+              "x-unit": "战斗秒",
+              "x-group": "跳跃",
+              "x-game-key": "hop_air"
+            },
+            "hop_height": {
+              "title": "跳跃高度",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32,
+              "multipleOf": 1,
+              "x-unit": "场地像素",
+              "x-group": "跳跃",
+              "x-game-key": "hop_height"
+            }
+          }
+        },
+        "warden": {
+          "type": "object",
+          "title": "遗迹石像鬼",
+          "additionalProperties": false,
+          "required": [
+            "health",
+            "damage",
+            "cooldown",
+            "speed",
+            "walk_rate"
+          ],
+          "properties": {
+            "health": {
+              "title": "生命值",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 2000,
+              "multipleOf": 0.01,
+              "x-unit": "点",
+              "x-group": "基础属性",
+              "x-game-key": "warden_health"
+            },
+            "damage": {
+              "title": "攻击力",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "multipleOf": 0.01,
+              "x-unit": "点",
+              "x-group": "基础属性",
+              "x-game-key": "warden_damage"
+            },
+            "cooldown": {
+              "title": "攻击间隔",
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 5,
+              "multipleOf": 0.01,
+              "x-unit": "战斗秒",
+              "x-group": "基础属性",
+              "x-game-key": "warden_cooldown"
+            },
+            "speed": {
+              "title": "移动速度",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 320,
+              "multipleOf": 0.01,
+              "x-unit": "像素/秒",
+              "x-group": "移动",
+              "x-game-key": "warden_speed"
+            },
+            "walk_rate": {
+              "title": "行走动画倍速",
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 4,
+              "multipleOf": 0.01,
+              "x-unit": "×",
+              "x-group": "移动",
+              "x-game-key": "warden_walk_rate"
+            }
+          }
+        },
+        "crab": {
+          "type": "object",
+          "title": "宝箱寄居蟹",
+          "additionalProperties": false,
+          "required": [
+            "health",
+            "damage",
+            "cooldown",
+            "speed",
+            "walk_rate"
+          ],
+          "properties": {
+            "health": {
+              "title": "生命值",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 2000,
+              "multipleOf": 0.01,
+              "x-unit": "点",
+              "x-group": "基础属性",
+              "x-game-key": "crab_health"
+            },
+            "damage": {
+              "title": "攻击力",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "multipleOf": 0.01,
+              "x-unit": "点",
+              "x-group": "基础属性",
+              "x-game-key": "crab_damage"
+            },
+            "cooldown": {
+              "title": "攻击间隔",
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 5,
+              "multipleOf": 0.01,
+              "x-unit": "战斗秒",
+              "x-group": "基础属性",
+              "x-game-key": "crab_cooldown"
+            },
+            "speed": {
+              "title": "巡逻速度",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 320,
+              "multipleOf": 0.01,
+              "x-unit": "像素/秒",
+              "x-group": "移动",
+              "x-game-key": "crab_speed"
+            },
+            "walk_rate": {
+              "title": "行走动画倍速",
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 4,
+              "multipleOf": 0.01,
+              "x-unit": "×",
+              "x-group": "移动",
+              "x-game-key": "crab_walk_rate"
+            }
+          }
+        },
+        "mushroom": {
+          "type": "object",
+          "title": "蘑菇怪",
+          "additionalProperties": false,
+          "required": [
+            "health",
+            "damage",
+            "cooldown",
+            "range",
+            "hold",
+            "speed",
+            "hop_interval",
+            "hop_distance",
+            "hop_charge",
+            "hop_air",
+            "hop_height"
+          ],
+          "properties": {
+            "health": {
+              "title": "生命值",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 2000,
+              "multipleOf": 0.01,
+              "x-unit": "点",
+              "x-group": "基础属性",
+              "x-game-key": "mushroom_health"
+            },
+            "damage": {
+              "title": "攻击力",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "multipleOf": 0.01,
+              "x-unit": "点",
+              "x-group": "基础属性",
+              "x-game-key": "mushroom_damage"
+            },
+            "cooldown": {
+              "title": "攻击间隔",
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 5,
+              "multipleOf": 0.01,
+              "x-unit": "战斗秒",
+              "x-group": "基础属性",
+              "x-game-key": "mushroom_cooldown"
+            },
+            "range": {
+              "title": "吐弹距离",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 600,
+              "multipleOf": 0.01,
+              "x-unit": "场地像素",
+              "x-group": "吐弹",
+              "x-game-key": "mushroom_range"
+            },
+            "hold": {
+              "title": "停步距离",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 600,
+              "multipleOf": 0.01,
+              "x-unit": "场地像素",
+              "x-group": "吐弹",
+              "x-game-key": "mushroom_hold"
+            },
+            "speed": {
+              "title": "子弹速度",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 640,
+              "multipleOf": 0.01,
+              "x-unit": "像素/秒",
+              "x-group": "吐弹",
+              "x-game-key": "mushroom_speed"
+            },
+            "hop_interval": {
+              "title": "跳跃间隔",
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 2,
+              "multipleOf": 0.01,
+              "x-unit": "战斗秒",
+              "x-group": "跳跃",
+              "x-game-key": "mushroom_hop_interval"
+            },
+            "hop_distance": {
+              "title": "单跳距离",
+              "type": "integer",
+              "minimum": 8,
+              "maximum": 160,
+              "multipleOf": 1,
+              "x-unit": "场地像素",
+              "x-group": "跳跃",
+              "x-game-key": "mushroom_hop_distance"
+            },
+            "hop_charge": {
+              "title": "蓄力时长",
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 1,
+              "multipleOf": 0.01,
+              "x-unit": "战斗秒",
+              "x-group": "跳跃",
+              "x-game-key": "mushroom_hop_charge"
+            },
+            "hop_air": {
+              "title": "腾空时长",
+              "type": "number",
+              "minimum": 0.08,
+              "maximum": 1,
+              "multipleOf": 0.01,
+              "x-unit": "战斗秒",
+              "x-group": "跳跃",
+              "x-game-key": "mushroom_hop_air"
+            },
+            "hop_height": {
+              "title": "跳跃高度",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32,
+              "multipleOf": 1,
+              "x-unit": "场地像素",
+              "x-group": "跳跃",
+              "x-game-key": "mushroom_hop_height"
+            }
+          }
+        },
+        "slime_king": {
+          "type": "object",
+          "title": "史莱姆国王",
+          "additionalProperties": false,
+          "required": [
+            "health",
+            "damage",
+            "range",
+            "radius"
+          ],
+          "properties": {
+            "health": {
+              "title": "生命值",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 2000,
+              "multipleOf": 0.01,
+              "x-unit": "点",
+              "x-group": "基础属性",
+              "x-game-key": "king_health"
+            },
+            "damage": {
+              "title": "攻击力",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "multipleOf": 0.01,
+              "x-unit": "点",
+              "x-group": "基础属性",
+              "x-game-key": "king_damage"
+            },
+            "range": {
+              "title": "单跳距离",
+              "type": "number",
+              "minimum": 8,
+              "maximum": 480,
+              "multipleOf": 0.01,
+              "x-unit": "场地像素",
+              "x-group": "跳砸",
+              "x-game-key": "king_range"
+            },
+            "radius": {
+              "title": "落地伤害半径",
+              "type": "number",
+              "minimum": 4,
+              "maximum": 160,
+              "multipleOf": 0.01,
+              "x-unit": "场地像素",
+              "x-group": "跳砸",
+              "x-game-key": "king_radius"
+            }
+          }
+        }
+      }
+    }
+  }
+}

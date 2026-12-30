@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "monsters": {
+    "slime": {
+      "health": 10,
+      "damage": 10,
+      "cooldown": 1,
+      "hop_interval": 0.4,
+      "hop_distance": 64,
+      "hop_charge": 0.16,
+      "hop_air": 0.24,
+      "hop_height": 12
+    },
+    "warden": {
+      "health": 60,
+      "damage": 20,
+      "cooldown": 1,
+      "speed": 80,
+      "walk_rate": 1
+    },
+    "crab": {
+      "health": 10,
+      "damage": 10,
+      "cooldown": 1,
+      "speed": 80,
+      "walk_rate": 1
+    },
+    "mushroom": {
+      "health": 10,
+      "damage": 10,
+      "cooldown": 1.6,
+      "range": 250,
+      "hold": 144,
+      "speed": 160,
+      "hop_interval": 0.4,
+      "hop_distance": 64,
+      "hop_charge": 0.16,
+      "hop_air": 0.24,
+      "hop_height": 12
+    },
+    "slime_king": {
+      "health": 240,
+      "damage": 20,
+      "range": 180,
+      "radius": 48
+    }
+  }
+}

@@ -1,0 +1,5 @@
+; Balance 的独立数值样例，不包含游戏脚本或存档。
+config_version=5
+
+[application]
+config/name="Balance Sample"

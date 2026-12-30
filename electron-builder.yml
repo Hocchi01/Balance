@@ -1,0 +1,19 @@
+productName: Balance
+asar: true
+files:
+  - out/**/*
+directories:
+  output: release
+mac:
+  identity: "-"
+  notarize: false
+  electronLanguages: [en, zh_CN]
+win:
+  electronLanguages: [en-US, zh-CN]
+extraResources:
+  - from: sample
+    to: sample
+    filter:
+      - project.godot
+      - data/monsters.json
+      - tools/tables/schemas/monsters.schema.json

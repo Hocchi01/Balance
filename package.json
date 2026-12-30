@@ -1,0 +1,37 @@
+{
+  "name": "balance",
+  "productName": "Balance",
+  "version": "0.1.0",
+  "private": true,
+  "description": "面向 Godot 游戏的本地数值表编辑器",
+  "main": "./out/main/index.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "typecheck": "vue-tsc --noEmit",
+    "build": "npm run typecheck && electron-vite build",
+    "pack": "npm run build && electron-builder --dir --publish never",
+    "test:compile": "tsc -p tests/tsconfig.json",
+    "test": "npm run test:compile && node --test .local/tests/tests/core.test.js",
+    "test:ui": "npm run build && npm run test:compile && node --test .local/tests/tests/ui.test.js"
+  },
+  "devDependencies": {
+    "@lucide/vue": "^1.96.0",
+    "@types/node": "^22.20.8",
+    "@types/tabulator-tables": "^6.3.7",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "ajv": "^8.21.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "playwright-core": "^1.66.1",
+    "reka-ui": "^2.13.1",
+    "tabulator-tables": "^6.7.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.6",
+    "vue": "^3.5.48",
+    "vue-tsc": "^3.4.5"
+  }
+}

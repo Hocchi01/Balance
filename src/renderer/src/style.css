@@ -1,0 +1,165 @@
+:root {
+  color-scheme: dark;
+  --bg: #14171c;
+  --surface: #1b1f26;
+  --raised: #242932;
+  --line: #303641;
+  --dim: #99a5b6;
+  --mint: #84e3c4;
+  --text: #e6ebf1;
+  --red: #ff948b;
+  --rail: 178px;
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  user-select: none;
+}
+* { box-sizing: border-box; scrollbar-color: #424b5b transparent; scrollbar-width: thin }
+body, h1, h2, p { margin: 0 }
+button, input { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 6px }
+button, .brand, .current, .file, footer span, .hints, .details p, .identity {
+  display: flex; align-items: center; gap: 8px;
+}
+button {
+  padding: 0 11px; height: 31px; background: var(--raised); cursor: pointer;
+  white-space: nowrap; justify-content: center;
+}
+button:hover:not(:disabled) { background: #343c48; color: white }
+button:disabled { opacity: .42; cursor: default }
+button.primary { color: #102f27; background: var(--mint); border-color: transparent; font-weight: 600 }
+button.primary:hover:not(:disabled) { background: #a1f3d6; color: #102f27 }
+:focus-visible { outline: 2px solid var(--mint); outline-offset: -2px }
+button svg, .file svg, .current svg, .notice svg { width: 16px; height: 16px; flex: none }
+.spacer { flex: 1 }
+.muted, small, .slash, .save-state { color: var(--dim) }
+small { font-weight: 400; font-size: 11px }
+.accent, .brand svg, .record strong { color: var(--mint) }
+.red, [role=alert] { color: var(--red) }
+.brand { letter-spacing: -.6px; font-size: 18px; font-weight: 650 }
+.welcome {
+  height: 100vh; display: grid; place-items: center;
+  background: radial-gradient(ellipse at 48% 25%, #21322f55, transparent 64%),
+    radial-gradient(#ffffff0c 1px, transparent 1px) center / 18px 18px;
+}
+.welcome section { width: 455px; padding: 38px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 18px 55px #080a0c44 }
+.welcome .brand { font-size: 31px; letter-spacing: -1.3px; gap: 12px }
+h1 { font-size: 17px; font-weight: 550; margin: 25px 0 5px }
+.welcome p, .dialog p { color: var(--dim); overflow-wrap: anywhere; line-height: 1.7 }
+.welcome [role=alert] { margin-top: 16px; color: var(--red) }
+.welcome p.muted { font-size: 12px }
+.launch-actions, .actions { display: flex; gap: 10px; margin: 24px 0 14px }
+.launch-actions button { flex: 1; height: 38px }
+.workspace {
+  height: 100vh; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr);
+  grid-template-rows: 54px minmax(0, 1fr) 27px;
+}
+header, footer, .tools, form, .record, .notice, [role=tablist] { display: flex; align-items: center }
+header, footer { grid-column: 1 / -1; gap: 10px; padding-right: 16px; background: var(--surface) }
+header { border-bottom: 1px solid var(--line) }
+header .brand { padding-left: 18px; width: var(--rail); flex: none }
+.path, footer span:first-child, .info strong, .record strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.path { max-width: 30%; color: #bec8d5; margin-left: 7px }
+header strong { white-space: nowrap }
+.save-state { margin-right: 4px; font-size: 12px; white-space: nowrap }
+.save-state.dirty { color: #ecc386 }
+aside { padding: 0 10px 12px; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: #181b21 }
+.caption { font-size: 11px; letter-spacing: .1em; color: var(--dim); margin: 19px 10px 9px }
+.current, aside button { height: 34px; padding: 0 10px; border-radius: 6px; justify-content: flex-start }
+.current { background: #243b36; color: var(--mint); font-weight: 550 }
+.current span:last-child { font: 12px monospace }
+.file { font: 11px monospace; margin: 11px 0 0 12px; color: var(--dim); gap: 5px }
+.file svg { width: 13px }
+aside button, .tools > button, .record, .notice button { border: 0; background: transparent; color: #bdc7d4 }
+.desk { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0 }
+[role=tablist] { padding: 0 12px; gap: 5px; border-bottom: 1px solid var(--line) }
+[role=tablist] button {
+  border-radius: 0; height: 42px; border: 0; border-bottom: 2px solid transparent;
+  color: var(--dim); background: none; gap: 6px;
+}
+[role=tablist] button:hover:not(:disabled) { background: #ffffff06 }
+[role=tablist] button[data-state=active] { color: var(--mint); border-color: var(--mint); font-weight: 550 }
+i { width: 5px; height: 5px; border-radius: 50%; background: var(--red) }
+.tools { gap: 3px; padding: 7px 13px; background: var(--surface) }
+.tools button { height: 28px; padding: 0 8px; font-size: 12px }
+.divider { width: 1px; height: 16px; margin: 0 6px; background: var(--line) }
+form { gap: 6px }
+form label { color: var(--dim); display: flex; align-items: center; gap: 4px }
+form input { width: 61px; height: 28px; background: var(--bg); color: var(--text); padding: 0 7px }
+.counter { font-size: 12px }
+.grid-wrap { flex: 1; min-height: 0 }
+.grid-wrap .tabulator {
+  border: 0; border-block: 1px solid var(--line); outline: 0; background: var(--bg);
+  font: inherit; color: var(--text); font-variant-numeric: tabular-nums;
+}
+.grid-wrap .tabulator .tabulator-header { background: var(--raised); color: #c1ccda; border-color: var(--line) }
+.grid-wrap .tabulator .tabulator-header .tabulator-col { background: var(--raised); border-color: var(--line); font-size: 12px; font-weight: 500 }
+.grid-wrap .tabulator .tabulator-header .tabulator-col .tabulator-col-content { padding: 10px 15px }
+.tabulator-col small { margin-left: 4px }
+.grid-wrap .tabulator .tabulator-tableholder .tabulator-table { background: transparent; color: inherit }
+.grid-wrap .tabulator-row { background: var(--surface); color: inherit }
+.grid-wrap .tabulator-row.tabulator-row-even { background: #1e222a }
+.grid-wrap .tabulator-row:hover { background: #222832 }
+.grid-wrap .tabulator-row .tabulator-cell {
+  cursor: cell; padding: 0 16px; line-height: 48px; border-color: var(--line); border-bottom: 1px solid var(--line);
+  font-size: 14px; position: relative; text-overflow: ellipsis;
+}
+.grid-wrap .tabulator-row .tabulator-cell[tabulator-field=id] { cursor: default; padding-left: 17px }
+.identity { height: 100%; line-height: 1.35; gap: 12px; font-size: 13px; font-weight: 500 }
+.identity small { display: block; margin-top: 2px; font: 11px ui-monospace, monospace }
+.grid-wrap .tabulator-cell.locked { color: #586270; cursor: default }
+.grid-wrap .tabulator-cell.modified { color: var(--mint); background: #69e3b50d }
+.tabulator-cell.modified::before { content: ''; position: absolute; inset: 0 auto auto 0; border: 4px solid transparent; border-color: var(--mint) transparent transparent var(--mint) }
+.grid-wrap .tabulator-cell.invalid { color: var(--red); background: #e2605a1c }
+.tabulator-cell.invalid::before { border-color: var(--red) transparent transparent var(--red) }
+.grid-wrap .tabulator-cell.picked { box-shadow: inset 0 0 0 30px #7fe4c319 }
+.grid-wrap .tabulator-cell.cursor { outline: 2px solid var(--mint); outline-offset: -2px }
+.tabulator-cell input { position: absolute; inset: 2px; width: calc(100% - 4px); text-align: right; padding: 0 13px; background: #102520; outline: none; border: 0; border-radius: 0 }
+.hints, footer { font-size: 11px; color: var(--dim) }
+.hints { padding: 7px 16px }
+.hints svg, footer svg { height: 14px; width: 14px }
+.inspector { height: clamp(145px, 25vh, 216px); border-top: 1px solid var(--line); background: var(--surface) }
+.inspector [role=tablist] button { font-size: 12px; height: 36px }
+.inspector b { border-radius: 4px; background: #ffffff10; padding: 0 5px; font-size: 11px }
+.details { padding: 7px 16px; height: calc(100% - 37px); overflow: auto }
+.details p { margin: 12px 0; color: var(--dim) }
+.info { display: grid; grid-template-columns: 1.1fr 1.35fr .5fr .55fr; padding: 14px 6px; gap: 14px }
+.info > div { display: grid; align-content: start; gap: 6px; min-width: 0 }
+.info code { color: var(--dim); font-size: 12px; user-select: text }
+.record { width: 100%; height: 31px; justify-content: start; gap: 14px; font-size: 12px; text-align: left }
+.record span { width: 103px }
+.record s { color: var(--dim); min-width: 50px; text-align: right }
+.record strong { min-width: 50px; max-width: 28% }
+.record svg { width: 15px; color: var(--dim) }
+.record.red { color: var(--red) }
+footer { padding-left: 15px; border-top: 1px solid var(--line); gap: 19px }
+footer span:first-child { display: block; max-width: 60%; user-select: text }
+.notice { position: absolute; z-index: 8; right: 12px; bottom: calc(clamp(145px, 25vh, 216px) + 5px); max-width: 92%; gap: 8px; padding: 3px 5px 3px 12px; background: #26323a; border: 1px solid #48545e; border-radius: 7px; overflow-wrap: anywhere; box-shadow: 0 3px 14px #0003 }
+.notice[role=alert] { background: #38282d; border-color: #6a393c }
+.shade { position: fixed; inset: 0; background: #050709a8; z-index: 10 }
+.dialog { position: fixed; z-index: 11; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--surface); padding: 22px; width: min(90vw, 575px); border: 1px solid #404856; border-radius: 12px; box-shadow: 0 20px 70px #0006 }
+.dialog h2 { font-size: 17px; margin-bottom: 6px }
+.dialog p { max-height: 15vh; overflow: auto; user-select: text }
+.diff { margin-top: 16px; max-height: 45vh; overflow: auto; border-block: 1px solid var(--line) }
+.diff .record { padding: 0 9px; height: 35px }
+.diff .record:nth-child(odd) { background: var(--raised) }
+.actions { justify-content: end; margin-bottom: 0 }
+@media (max-height: 630px) {
+  .inspector { height: 116px }
+  .notice { bottom: 119px }
+  .hints { display: none }
+  .info { padding-block: 6px }
+}
+@media (max-width: 930px) {
+  :root { --rail: 145px }
+  .file { margin-left: 4px }
+  .counter { display: none }
+  .info { font-size: 12px; gap: 9px }
+  .path { max-width: 18% }
+}
+@media (max-width: 1080px) {
+  .grid-wrap .tabulator .tabulator-header .tabulator-col .tabulator-col-content { padding: 5px 10px }
+  .tabulator-col small { display: block; margin: 1px 0 0 }
+  .grid-wrap .tabulator-row .tabulator-cell { padding-inline: 11px }
+  .grid-wrap .tabulator-row .tabulator-cell[tabulator-field=id] { padding-left: 12px }
+  .identity { gap: 8px }
+}
