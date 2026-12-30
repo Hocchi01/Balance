@@ -1,4 +1,5 @@
 import type { Appearance } from './appearance'
+import type { UpdateAction, UpdateStatus } from './update'
 import type { GameData, Patch } from './table'
 
 export interface ProjectIcon {
@@ -30,6 +31,7 @@ export interface SkillStatus {
 }
 
 export interface BalanceApi {
+  update(action: UpdateAction, proxy?: string): Promise<UpdateStatus>
   selectSkillProject(): Promise<{ session: string; status: SkillStatus } | null>
   checkSkill(session: string): Promise<SkillStatus>
   installSkill(session: string): Promise<SkillStatus>

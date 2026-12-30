@@ -1,4 +1,5 @@
 productName: Balance
+appId: com.hocchi01.balance
 asar: true
 files:
   - out/**/*
@@ -11,6 +12,8 @@ mac:
   notarize: false
   electronLanguages: [en, zh_CN]
 win:
+  target: nsis
+  artifactName: Balance-windows-x64.exe
   icon: build/icon.ico
   electronLanguages: [en-US, zh-CN]
 linux:

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import Module from 'node:module'
+import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import type { BalanceApi } from '../src/shared/project'
 import type { Appearance } from '../src/shared/appearance'
@@ -25,9 +26,21 @@ export async function bridge(home: string, chooseDirectory = () => home) {
   const original = require.cache[id]
   const stub = new Module(id)
   stub.exports = {
+    session: { fromPartition: () => ({
+      async closeAllConnections() {},
+      async setProxy() {},
+      async fetch(url: string) {
+        if (!url.endsWith('/latest')) return new Response('zip')
+        const digest = 'sha256:' + createHash('sha256').update('zip').digest('hex')
+        return Response.json({
+          tag_name: 'v0.1.1', body: '测试更新内容',
+          assets: ['Balance-darwin-arm64.zip', 'Balance-windows-x64.exe', ''].map(name => ({ name, size: 3, digest })),
+        })
+      },
+    }) },
     app: {
       setName() {}, on() {}, requestSingleInstanceLock: () => true, whenReady: async () => {},
-      getPath: () => home, getAppPath: () => process.cwd(),
+      getPath: () => home, getAppPath: () => process.cwd(), getVersion: () => '0.1.0',
     },
     BrowserWindow: WindowStub,
     nativeTheme,
@@ -49,7 +62,8 @@ export async function bridge(home: string, chooseDirectory = () => home) {
     require(resolve('out/main/index.js'))
     require(resolve('out/preload/index.js'))
     await Promise.resolve()
-    assert.equal(handlers.size, 10)
+    assert.equal(handlers.size, 11)
+    await assert.rejects(handlers.get('app:update')!({ ...event, senderFrame: {} }, 'install'), /请求来源无效/)
     await assert.rejects(handlers.get('project:sample')!({ ...event, senderFrame: {} }), /请求来源无效/)
     await assert.rejects(handlers.get('settings:setAppearance')!(event, 'invalid', 'mint'), /无效的主题/)
     await assert.rejects(handlers.get('settings:setAppearance')!(event, 'light', 'toString'), /无效的主题色/)

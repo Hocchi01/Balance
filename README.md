@@ -2,6 +2,17 @@
 
 独立的轻量 Godot 游戏数值表桌面客户端。第一版以 GunSoul 的五类怪物为样例，目标是让设计者在同一个窗口完成编辑、校验、查看差异、保存草稿和导出。
 
+## 安装和软件更新
+
+在 [GitHub Releases](https://github.com/Hocchi01/Balance/releases/latest) 下载正式版，可用同页的 `checksums.txt` 核对 SHA-256。
+
+- Apple Silicon Mac 解压 `Balance-darwin-arm64.zip`，把 Balance.app 放到自己有写入权限的应用程序目录，再启动。应用使用临时签名，未经 Apple 公证，首次运行可能受到系统限制。
+- Windows x64 运行 `Balance-windows-x64.exe` 安装。安装程序未签名，系统可能提示未知发布者。
+
+正式版启动后检查 GitHub 上的最新正式版。也可在欢迎页或工作区打开「全局设置 → 软件更新」，点「检查更新」。代理留空使用系统代理，填写如 `http://127.0.0.1:7890` 后点击检查即可保存到本机，仅影响更新请求。
+
+发现新版后可查看更新说明并点击「下载更新」。下载和安装前会分别核对 GitHub 返回的 SHA-256。保存草稿后点击「重启安装」。更新不会自动修改游戏项目中的 Skill。
+
 ## 本地开发
 
 使用 Node.js 22.12+ 和 npm。在项目根目录执行 `npm ci` 安装依赖，`npm run dev` 启动开发窗口，`npm run build` 做类型检查与生产构建，`npm run pack` 生成当前平台的应用目录。输出目录为 out/ 和 release/。
@@ -85,6 +96,14 @@ npm run skill:install -- --check "/path/to/game"
 - 缺图、路径无效、解码失败或裁剪越界时使用内置图标。独立样例沿用内置图标。头像不写入数值表或草稿。仅调整头像后，重新载入仍能恢复数据未变的草稿。编辑期间 Schema 被外部修改时，导出仍会中止。
 
 ## 验证与打包
+
+发布时用 `npm version patch --no-git-tag-version` 升级补丁版本，提交 package.json 和 package-lock.json，再执行以下命令。GitHub Actions 按标签构建并检查两个平台的安装包，全部通过后发布到同一仓库的 Releases。
+
+```sh
+tag="v$(node -p 'require("./package.json").version')"
+git tag "$tag"
+git push --atomic origin main "$tag"
+```
 
 - `npm test` 使用 Node 测试运行器，测试副本仅在 `.local/` 下创建。
 - `npm run test:ui` 构建生产代码，再用 Playwright Core 调用无头 Chromium。可用 `BALANCE_CHROMIUM` 指向现有 chrome-headless-shell 可执行文件。原生窗口、目录对话框和 IPC 传输使用测试替身，执行构建后的主进程处理函数、preload、渲染层和实际文件操作。剪贴板事件用测试数据模拟。

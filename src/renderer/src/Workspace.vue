@@ -181,7 +181,7 @@ onBeforeUnmount(() => {
       <button @click="request('reload')" title="重新读取文件和本机草稿"><RefreshCw />重新载入</button>
       <button @click="request('sample')"><Play />独立样例</button>
       <button @click="request('switch')"><FolderOpen />切换项目</button>
-      <GlobalSettings v-model:open="settingsOpen" />
+      <GlobalSettings v-model:open="settingsOpen" :dirty="dirty || busy" />
     </aside>
     <section class="desk">
       <TabsRoot v-model="group" class="views">

@@ -1,0 +1,71 @@
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+          cache: npm
+      - name: Validate release tag
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci --registry=https://registry.npmjs.org --replace-registry-host=always
+      - run: npm run build
+      - run: npm run test:compile
+      - run: node --test .local/tests/tests/updates.test.js
+      - run: mkdir dist
+      - name: Package Apple Silicon
+        if: runner.os == 'macOS'
+        run: |
+          npx --no-install electron-builder --mac dir --arm64 --publish never
+          bundle=release/mac-arm64/Balance.app
+          test "$(lipo -archs "$bundle/Contents/MacOS/Balance")" = arm64
+          archive=dist/Balance-darwin-arm64.zip
+          ditto -c -k --norsrc --keepParent "$bundle" "$archive"
+          test "$(unzip -Z1 "$archive" | cut -d/ -f1 | sort -u)" = Balance.app
+          ditto -x -k "$archive" "$RUNNER_TEMP/check"
+          codesign --verify --deep --strict "$RUNNER_TEMP/check/Balance.app"
+      - name: Package Windows x64
+        if: runner.os == 'Windows'
+        run: |
+          npx --no-install electron-builder --win nsis --x64 --publish never
+          node -e "const b = require('fs').readFileSync('release/win-unpacked/Balance.exe'); require('assert').equal(b.readUInt16LE(b.readUInt32LE(60)+4), 0x8664)"
+          cp release/Balance-windows-x64.exe dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - working-directory: dist
+        run: sha256sum Balance-darwin-arm64.zip Balance-windows-x64.exe > checksums.txt
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

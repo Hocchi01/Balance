@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { manageSkill } from '../../scripts/skill.mjs'
 import { defaultAppearance, isAccent, type Appearance } from '../shared/appearance'
 import type { Project, ProjectSelection } from '../shared/project'
+import { appUpdates } from './appUpdates'
+import type { UpdateAction } from '../shared/update'
 
 app.setName('Balance')
 
@@ -69,11 +71,18 @@ else {
       return (await projects()).directory(session)
     }
     let busy = false
+    const updates = appUpdates()
+    ipcMain.handle('app:update', async (event, action: UpdateAction, proxy?: string) => {
+      const owner = BrowserWindow.fromWebContents(event.sender)
+      if (!owner || event.senderFrame !== owner.webContents.mainFrame) throw Error('请求来源无效')
+      if (busy && action === 'install') throw Error('请等待当前操作完成。')
+      return updates.run(action, proxy)
+    })
     function handle(channel: string, run: (owner: BrowserWindow, argument: string, payload: unknown) => Promise<unknown>) {
       ipcMain.handle(channel, async (event, argument, payload) => {
         const owner = BrowserWindow.fromWebContents(event.sender)
         if (!owner || event.senderFrame !== owner.webContents.mainFrame) throw Error('请求来源无效')
-        if (busy) throw Error('正在处理上一次操作')
+        if (busy || updates.run('status').stage === 'installing') throw Error('正在处理上一次操作')
         busy = true
         try { return await run(owner, argument, payload) }
         finally { busy = false }
