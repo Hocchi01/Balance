@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="case" x2=".35" y2="1">
+      <stop stop-color="#314759"/><stop offset=".5" stop-color="#172637"/><stop offset="1" stop-color="#101522"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".25" y2="1">
+      <stop stop-color="#647789"/><stop offset=".55" stop-color="#253443"/><stop offset="1" stop-color="#151e2a"/>
+    </linearGradient>
+    <linearGradient id="mint" x1=".13" x2=".8" y2="1">
+      <stop stop-color="#f1fff6"/><stop offset=".45" stop-color="#a0f9d6"/><stop offset="1" stop-color="#45e7ca"/>
+    </linearGradient>
+    <linearGradient id="jade" x2=".9" y2=".6">
+      <stop stop-color="#81f8d0"/><stop offset=".58" stop-color="#3bdfb5"/><stop offset="1" stop-color="#17cfc8"/>
+    </linearGradient>
+    <linearGradient id="aqua" x2=".9" y2=".6">
+      <stop stop-color="#30d8c6"/><stop offset="1" stop-color="#21a6da"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#48d4bf"/><stop offset=".05" stop-color="#169b93"/>
+      <stop offset=".46" stop-color="#28baa2"/><stop offset=".5" stop-color="#48d9bc"/>
+      <stop offset=".55" stop-color="#127e80"/><stop offset=".94" stop-color="#116971"/><stop offset="1" stop-color="#2fb79d"/>
+    </linearGradient>
+    <linearGradient id="ink" x2="0" y2="1">
+      <stop stop-color="#11323d"/><stop offset="1" stop-color="#14645f"/>
+    </linearGradient>
+    <filter id="shadow" x="-.3" y="-.4" width="1.6" height="1.9" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="16" stdDeviation="13" flood-color="#020a1c" flood-opacity=".45"/>
+    </filter>
+    <path id="tile" d="M512 100C640 100 737 94 807 129Q866 158 895 217C930 287 924 384 924 512S930 737 895 807Q866 866 807 895C737 930 640 924 512 924S287 930 217 895Q158 866 129 807C94 737 100 640 100 512S94 287 129 217Q158 158 217 129C287 94 384 100 512 100Z"/>
+    <path id="sheet" d="M470 214Q512 193 554 214L797 336Q847 361 797 386L554 508Q512 529 470 508L227 386Q177 361 227 336Z"/>
+    <path id="side" d="M202 361V386Q202 399 227 412L470 534Q512 555 554 534L797 412Q822 399 822 386V361Z"/>
+    <g id="slab">
+      <use href="#side" fill="url(#edge)"/>
+      <use href="#sheet" stroke="#fff" stroke-width="3" stroke-opacity=".35"/>
+    </g>
+  </defs>
+  <use href="#tile" fill="url(#case)" stroke="url(#rim)" stroke-width="6" filter="url(#shadow)"/>
+  <g filter="url(#shadow)">
+    <use href="#slab" y="282" fill="url(#aqua)"/>
+    <use href="#slab" y="141" fill="url(#jade)" filter="url(#shadow)"/>
+    <use href="#slab" fill="url(#mint)" filter="url(#shadow)"/>
+  </g>
+  <g fill="url(#ink)" transform="matrix(1 .5 -1 .5 512 361)">
+    <rect x="-103" y="14" width="52" height="77" rx="13"/>
+    <rect x="-26" y="-40" width="52" height="131" rx="13"/>
+    <rect x="51" y="-94" width="52" height="185" rx="13"/>
+  </g>
+</svg>

@@ -2,14 +2,19 @@ productName: Balance
 asar: true
 files:
   - out/**/*
+  - resources/icon.png
 directories:
   output: release
 mac:
+  icon: build/icon.icns
   identity: "-"
   notarize: false
   electronLanguages: [en, zh_CN]
 win:
+  icon: build/icon.ico
   electronLanguages: [en-US, zh-CN]
+linux:
+  icon: resources/icon.png
 extraResources:
   - from: sample
     to: sample

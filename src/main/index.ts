@@ -26,6 +26,7 @@ function createWindow() {
   const window = new BrowserWindow({
     width: 1120, height: 740, minWidth: 760, minHeight: 480,
     title: 'Balance', autoHideMenuBar: true,
+    icon: join(app.getAppPath(), 'resources/icon.png'),
     backgroundColor: nativeTheme.shouldUseDarkColors ? backgrounds.dark : backgrounds.light,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'), backgroundThrottling: true,
@@ -52,6 +53,7 @@ else {
     owner?.focus()
   })
   app.whenReady().then(() => {
+    if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), 'resources/icon.png'))
     const settingsFile = join(app.getPath('userData'), 'settings.json')
     let appearance = loadAppearance(settingsFile)
     nativeTheme.themeSource = appearance.theme
