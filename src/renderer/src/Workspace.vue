@@ -5,7 +5,7 @@ import {
   ArrowRight, Check, CheckCircle2, CircleAlert, Download, FolderOpen, History, Info, Layers, ListFilter,
   Redo2, RefreshCw, RotateCcw, Save, Table2, Undo2, X, ChevronsUpDown, FileJson, Play,
 } from '@lucide/vue'
-import { Sheet, fields, groups, constraint, type Field, type Group } from '../../shared/table'
+import { Sheet, constraint, type Field, type Group } from '../../shared/table'
 import type { Project } from '../../shared/project'
 import Grid from './Grid.vue'
 import SkillManager from './SkillManager.vue'
@@ -15,9 +15,12 @@ const props = defineProps<{ initial: Project }>()
 const emit = defineEmits<{ home: [] }>()
 const grid = ref<InstanceType<typeof Grid>>()
 const project = shallowRef(props.initial)
-const sheet = shallowRef(new Sheet(props.initial.data))
+const sheet = shallowRef(new Sheet(props.initial.data, props.initial.definition))
 const saved = ref('')
-const group = ref<Group>('基础属性')
+const definition = computed(() => project.value.definition)
+const group = ref<Group>(props.initial.definition.groups[0])
+const gridKey = ref(0)
+const targetTable = ref('')
 const active = shallowRef<Field>()
 const selected = shallowRef<Field[]>([])
 const count = ref(0)
@@ -27,11 +30,11 @@ const settingsOpen = ref(false)
 const note = ref('')
 const failure = ref('')
 const factor = ref('1.1')
-const modal = ref<'' | 'export' | 'switch' | 'reload' | 'close' | 'sample' | 'home'>('')
+const modal = ref<'' | 'export' | 'switch' | 'reload' | 'close' | 'sample' | 'home' | 'table'>('')
 const name = computed(() => project.value.directory.split(/[\\/]/).pop())
 const changes = computed(() => sheet.value.changes)
 const errors = computed(() => sheet.value.errors)
-const invalid = computed(() => fields.filter(f => errors.value.has(f.key)))
+const invalid = computed(() => definition.value.fields.filter(f => errors.value.has(f.key)))
 const dirty = computed(() => saved.value !== JSON.stringify(sheet.value.patches))
 const restorable = computed(() => selected.value.some(f => sheet.value.changed(f)))
 const panels = computed(() => [
@@ -41,7 +44,7 @@ const panels = computed(() => [
 
 function load(next: Project, message = '') {
   project.value = next
-  const model = new Sheet(next.data)
+  const model = new Sheet(next.data, next.definition)
   if (next.draft?.length) model.edit(next.draft)
   sheet.value = model
   saved.value = JSON.stringify(model.patches)
@@ -95,7 +98,8 @@ function save() {
   })
 }
 
-function request(action: typeof modal.value) {
+function request(action: typeof modal.value, id = '') {
+  targetTable.value = id
   if (busy.value) return
   modal.value = action
   if (action !== 'export' && !dirty.value) void confirm()
@@ -129,13 +133,14 @@ function confirm() {
       load({ ...await api.exportTable(session, sheet.value.patches), icons: project.value.icons }, '已导出并回读核对')
     } else {
       const result = await (action === 'reload' ? api.reloadProject(session)
+        : action === 'table' ? api.switchTable(session, targetTable.value)
         : action === 'sample' ? api.openSample() : api.selectProject())
       if (result.status === 'invalid') fail(result.message)
       if (result.status === 'selected') {
         load(result.project)
-        group.value = '基础属性'
-        await nextTick()
-        grid.value?.locate()
+        group.value = result.project.definition.groups[0]
+        select([], undefined, 0)
+        gridKey.value++
       }
     }
   })
@@ -167,7 +172,7 @@ onBeforeUnmount(() => {
     <header>
       <div class="brand"><Layers :size="23" />Balance</div>
       <span class="path" :title="project.directory">{{ name }}</span>
-      <span class="slash">/</span><strong>怪物数值</strong>
+      <span class="slash">/</span><strong :title="definition.title">{{ definition.title }}</strong>
       <span class="spacer"></span>
       <span class="save-state" :class="{ dirty }">{{ dirty ? '草稿未保存' : changes.length ? '草稿已保存' : '与源文件一致' }}</span>
       <button :disabled="!dirty" title="⌘ / Ctrl + S" @click="save"><Save />保存草稿</button>
@@ -175,8 +180,17 @@ onBeforeUnmount(() => {
     </header>
     <aside>
       <div class="caption">表目录</div>
-      <div class="current"><Table2 />怪物数值<span class="spacer"></span><span>5</span></div>
-      <div class="file"><FileJson />monsters.json</div>
+      <nav aria-label="表目录" class="catalog">
+        <template v-for="item in project.tables" :key="item.id">
+          <button :class="{ current: item.id === definition.id, red: item.error }"
+            :title="item.error || item.id + '.json'" :aria-current="item.id === definition.id ? 'page' : undefined"
+            @click="item.error ? fail(item.error) : item.id !== definition.id && request('table', item.id)">
+            <CircleAlert v-if="item.error" /><Table2 v-else />
+            <span class="table-name">{{ item.title }}</span><span v-if="!item.error">{{ item.count }}</span>
+          </button>
+          <div v-if="item.id === definition.id" class="file" :title="item.id + '.json'"><FileJson /><span>{{ item.id }}.json</span></div>
+        </template>
+      </nav>
       <div class="spacer"></div>
       <div class="caption">项目</div>
       <SkillManager :key="project.session" :session="project.session" />
@@ -189,7 +203,7 @@ onBeforeUnmount(() => {
     <section class="desk">
       <TabsRoot v-model="group" class="views">
         <TabsList aria-label="属性视图">
-          <TabsTrigger v-for="g in groups" :key="g" :value="g">{{ g }}<i v-if="invalid.some(f => f.group === g)"></i></TabsTrigger>
+          <TabsTrigger v-for="g in definition.groups" :key="g" :value="g">{{ g }}<i v-if="invalid.some(f => f.group === g)"></i></TabsTrigger>
         </TabsList>
       </TabsRoot>
       <div class="tools">
@@ -204,7 +218,7 @@ onBeforeUnmount(() => {
         </form>
         <span class="spacer"></span><span class="muted counter">已选 {{ count }} 格 · 可编辑 {{ selected.length }}</span>
       </div>
-      <Grid ref="grid" :icons="project.icons" :group="group" :sheet="sheet" :errors="errors" @select="select" @edited="edited" @message="fail" />
+      <Grid :key="gridKey" ref="grid" :icons="project.icons" :group="group" :sheet="sheet" :errors="errors" @select="select" @edited="edited" @message="fail" />
       <div class="hints"><ChevronsUpDown />方向键移动　Shift 扩选　双击或 Enter 编辑　⌘ / Ctrl + C、V 复制粘贴</div>
       <div v-if="failure || note" class="notice" :role="failure ? 'alert' : 'status'">
         <CircleAlert v-if="failure" /><Check v-else />{{ failure || note }}
@@ -220,24 +234,24 @@ onBeforeUnmount(() => {
         <div class="details">
           <template v-if="panel === '字段说明'">
             <div v-if="active" class="info">
-              <div><strong>{{ active.monster }} · {{ active.label }}</strong><code>{{ active.key }}</code></div>
+              <div><strong>{{ active.rowName }} · {{ active.label }}</strong><code>{{ active.gameKey }}</code></div>
               <div><small>取值规则 · 必填</small>{{ constraint(active) }}</div>
               <div><small>源文件</small>{{ sheet.original(active) }}</div>
               <div><small>当前值</small><strong class="accent">{{ sheet.value(active) || '空值' }}</strong></div>
             </div>
-            <p v-else>—　此怪物不使用该属性，只读。</p>
+            <p v-else>—　此行不使用该属性，只读。</p>
           </template>
           <template v-else-if="panel === '修改记录'">
             <p v-if="!changes.length">暂无修改</p>
             <button v-for="p in changes" :key="p.key" class="record" @click="navigate(p.field)">
-              <span>{{ p.field.monster }}</span><span>{{ p.field.label }}</span>
+              <span>{{ p.field.rowName }}</span><span>{{ p.field.label }}</span>
               <s>{{ p.before }}</s><ArrowRight /><strong>{{ p.value || '空值' }}</strong>
             </button>
           </template>
           <template v-else>
-            <p v-if="!invalid.length"><CheckCircle2 />全部 33 项数值已通过校验</p>
+            <p v-if="!invalid.length"><CheckCircle2 />全部 {{ definition.fields.length }} 项数值已通过校验</p>
             <button v-for="f in invalid" :key="f.key" class="record red" @click="navigate(f)">
-              <span>{{ f.monster }}</span><span>{{ f.label }}</span>{{ errors.get(f.key) }}
+              <span>{{ f.rowName }}</span><span>{{ f.label }}</span>{{ errors.get(f.key) }}
             </button>
           </template>
         </div>
@@ -245,7 +259,7 @@ onBeforeUnmount(() => {
     </section>
     <footer>
       <span :title="project.directory">{{ project.directory }}</span><span class="spacer"></span>
-      <span>5 类怪物 · 33 项数值</span>
+      <span>{{ definition.rows.length }} 行 · {{ definition.fields.length }} 项数值</span>
       <span :class="errors.size ? 'red' : 'accent'"><component :is="errors.size ? CircleAlert : CheckCircle2" />{{ errors.size ? errors.size + ' 项错误' : '校验通过' }}</span>
     </footer>
   </main>
@@ -255,12 +269,12 @@ onBeforeUnmount(() => {
       <DialogContent class="dialog" @close-auto-focus.prevent="grid?.focus()">
         <DialogTitle>{{ modal === 'export' ? '导出前核对' : '草稿尚未保存' }}</DialogTitle>
         <DialogDescription v-if="modal === 'export'">
-          将替换 {{ project.directory }}/data/monsters.json，共 {{ changes.length }} 项修改。
+          将替换 {{ project.directory }}/data/{{ definition.id }}.json，共 {{ changes.length }} 项修改。
         </DialogDescription>
         <DialogDescription v-else>继续将丢弃未保存的修改。可先取消并保存本机草稿。</DialogDescription>
         <div v-if="modal === 'export'" class="diff">
           <div v-for="p in changes" :key="p.key" class="record">
-            <span>{{ p.field.monster }}</span><span>{{ p.field.label }}</span>
+            <span>{{ p.field.rowName }}</span><span>{{ p.field.label }}</span>
             <s>{{ p.before }}</s><ArrowRight /><strong>{{ p.value }}</strong><small>{{ p.field.unit }}</small>
           </div>
         </div>

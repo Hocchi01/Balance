@@ -28,14 +28,20 @@ async function paintIcon(node: HTMLElement, icon: ProjectIcon) {
 }
 
 export function portrait(id: string, label: string, icon?: ProjectIcon) {
-  const [color, body, shine] = shapes[id]
+  const shape = Object.hasOwn(shapes, id) ? shapes[id] : undefined
+  const [color, body, shine] = shape ?? ['#8196b5', 'M2 2h12v12H2z', 'M4 5h8v1H4zm0 3h8v1H4zm0 3h5v1H4z']
   const eyes = id === 'mushroom' ? 10 : 9
   const node = document.createElement('div')
   node.className = 'identity'
   node.innerHTML = `<svg width="23" height="23" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
     <path fill="${color}" d="${body}"/><path fill="#fff" opacity=".54" d="${shine}"/>
-    <path fill="#1b2331" d="M5 ${eyes}h2v2H5zm4 0h2v2H9z"/></svg>
-    <div>${label}<small>${id}</small></div>`
+    ${shape ? `<path fill="#1b2331" d="M5 ${eyes}h2v2H5zm4 0h2v2H9z"/>` : ''}</svg>`
+  const caption = document.createElement('div')
+  const small = document.createElement('small')
+  small.textContent = id
+  caption.append(label, small)
+  node.append(caption)
+  node.title = label + ' / ' + id
   // Keep the fallback visible until a valid frame has been drawn.
   if (icon) void paintIcon(node, icon).catch(() => {})
   return node

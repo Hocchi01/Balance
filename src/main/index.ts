@@ -137,6 +137,10 @@ else {
       return selection(async () => (await projects()).openSample())
     })
     handle('project:reload', (_, session) => selection(async () => (await projects()).reload(session)))
+    handle('project:table', (_, session, id) => selection(async () => {
+      if (typeof id !== 'string') throw Error('无效表名')
+      return (await projects()).switchTable(session, id)
+    }))
     handle('project:draft', async (_, session, patches) => (await projects()).save(session, patches))
     handle('project:export', async (_, session, patches) => (await projects()).export(session, patches))
     createWindow()

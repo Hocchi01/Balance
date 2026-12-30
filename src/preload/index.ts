@@ -14,6 +14,7 @@ const api: BalanceApi = {
   forgetProject: directory => ipcRenderer.invoke('project:forget', directory),
   openSample: () => ipcRenderer.invoke('project:sample'),
   reloadProject: session => ipcRenderer.invoke('project:reload', session),
+  switchTable: (session, id) => ipcRenderer.invoke('project:table', session, id),
   saveDraft: (session, patches) => ipcRenderer.invoke('project:draft', session, patches),
   exportTable: (session, patches) => ipcRenderer.invoke('project:export', session, patches),
 }

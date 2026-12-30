@@ -52,7 +52,7 @@ void home(true)
     <section :inert="loading || undefined">
       <div class="brand"><Layers :size="34" /> Balance<span class="spacer"></span><GlobalSettings /></div>
       <h1>Godot 数值表编辑器</h1>
-      <p>在本机编辑、校验和导出怪物数值。</p>
+      <p>在本机编辑、校验和导出游戏数值表。</p>
       <div class="launch-actions">
         <button class="primary" :disabled="loading" @click="open(false)"><FolderOpen />打开 Godot 项目</button>
         <button :disabled="loading" @click="open(true)"><Play />打开独立样例</button>

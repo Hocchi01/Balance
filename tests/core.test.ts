@@ -2,14 +2,19 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fs from 'node:fs/promises'
 import { createHash } from 'node:crypto'
-import { previousRules } from '../src/main/schema'
+import { describe } from '../src/main/schema'
+import { previousRules } from '../src/main/legacy'
 import { dirname, join, resolve } from 'node:path'
 import { Projects } from '../src/main/projects'
-import { Sheet, fields, groups, columnsFor, rows, issue, type GameData } from '../src/shared/table'
+import { Sheet, columnsFor as getColumns, issue, type Values } from '../src/shared/table'
 import data from '../sample/data/monsters.json'
-import { fixture, png, setIcons } from './fixture'
+import { addTable, fixture, png, setIcons } from './fixture'
 
-const sheet = () => new Sheet(data as GameData)
+import schema from '../sample/tools/tables/schemas/monsters.schema.json'
+const { definition } = describe('monsters', structuredClone(schema), data)
+const { fields, groups, rows } = definition
+const columnsFor = (group: string) => getColumns(group, fields)
+const sheet = () => new Sheet(data, definition)
 const field = (key: string) => fields.find(f => f.key === key)!
 const warden = [
   { key: 'warden_health', value: '80' },
@@ -54,6 +59,65 @@ test('最近项目去重、排序、限制数量，失效目录和异常历史�
   assert.deepEqual(await projects.recent(), [])
   await projects.select(paths[0])
   assert.deepEqual(await projects.recent(), [paths[0]])
+})
+
+test('任意表名、重复映射、草稿隔离和定向导出，无默认表也可打开', async t => {
+  const { home, project, projects } = await fixture(t)
+  const root = join(home, 'custom')
+  await fs.mkdir(join(root, 'data'), { recursive: true })
+  await fs.mkdir(join(root, 'tools/tables/schemas'), { recursive: true })
+  await fs.copyFile(join(project.directory, 'project.godot'), join(root, 'project.godot'))
+  const first = await addTable(root, 'items')
+  const a = await projects.select(root)
+  assert.deepEqual(a.tables.map(t => t.id), ['items'])
+  const [rate, cap, other] = a.definition.fields
+  assert.equal(rate.gameKey, other.gameKey)
+  assert.notEqual(rate.key, other.key)
+  assert.ok(issue(rate, '-1.05'))
+  assert.ok(issue(rate, '0.07'))
+  assert.ok(issue(cap, '9'))
+  const edits = new Sheet(a.data, a.definition)
+  edits.multiply([rate], '1.5')
+  assert.equal(edits.value(rate), '-0.25')
+  assert.equal(edits.value(other), '1')
+  await projects.save(a.session, edits.patches)
+  const second = await addTable(root, 'upgrades')
+  await fs.writeFile(join(root, 'tools/tables/schemas/missing.schema.json'), await fs.readFile(first.schemaFile, 'utf8'))
+  const scanned = await projects.reload(a.session)
+  assert.deepEqual(scanned.tables.map(t => t.id), ['items', 'missing', 'upgrades'])
+  assert.match(scanned.tables[1].error!, /缺少/)
+  await assert.rejects(async () => projects.switchTable(scanned.session, '../items'), /未识别/)
+  const b = await projects.switchTable(scanned.session, 'upgrades')
+  assert.equal(b.draft, undefined)
+  await assert.rejects(projects.save(a.session, edits.patches), /切换/)
+  await assert.rejects(projects.export(b.session, [{ key: rate.key, value: '3' }]), /不得超过/)
+  const patches = [{ key: rate.key, value: '0.2' }]
+  await projects.save(b.session, patches)
+  const back = await projects.switchTable(b.session, 'items')
+  assert.deepEqual(back.draft, edits.patches)
+  const result = await projects.export(back.session, back.draft)
+  assert.deepEqual(JSON.parse(await fs.readFile(first.dataFile, 'utf8')), {
+    schema_version: 3, items: { a: { rate: -0.25, cap: 2 }, b: { rate: 1, cap: 5 } },
+  })
+  assert.deepEqual(JSON.parse(await fs.readFile(second.dataFile, 'utf8')), b.data)
+  const again = await projects.switchTable(result.session, 'upgrades')
+  assert.deepEqual(again.draft, patches)
+  await fs.appendFile(second.schemaFile, ' ')
+  await assert.rejects(projects.export(again.session, patches), /外部修改/)
+})
+
+test('与独立样例同名的自定义表按自身规则解析，保留原始行图标', async t => {
+  const { project } = await fixture(t)
+  const { schemaFile, dataFile } = await addTable(project.directory, 'monsters')
+  const rules = JSON.parse(await fs.readFile(schemaFile, 'utf8'))
+  const icon = { source: 'res://a.png' }
+  rules.properties.monsters.properties.a['x-icon'] = icon
+  const parsed = describe('monsters', rules, JSON.parse(await fs.readFile(dataFile, 'utf8')))
+  assert.equal(parsed.legacy, false)
+  assert.deepEqual(parsed.icons.get('a'), icon)
+  assert.deepEqual(rules.properties.monsters.properties.a['x-icon'], icon)
+  assert.equal(parsed.definition.fields.length, 4)
+  assert.equal(issue(parsed.definition.fields[0], '-1'), '')
 })
 
 test('五个视图恰好覆盖 33 个数值，键、类型、单位与只读位置正确', () => {
@@ -167,7 +231,7 @@ test('类型、必填、整数、精度、正负号、非法关联都可存草�
   }
   await assert.rejects(projects.export(session, [{ key: '../data', value: '42' }]), /非法字段/)
   const valid = await projects.export(session, [{ key: 'mushroom_hold', value: '250' }, { key: 'hop_air', value: '0.29' }])
-  assert.equal(valid.data.monsters.slime.hop_air, 0.29)
+  assert.equal((valid.data.monsters as Values).slime.hop_air, 0.29)
 })
 
 test('相同内容的两个不同目录隔离草稿，旧会话失效', async t => {
@@ -270,7 +334,7 @@ test('回读临时文件发现内容异常时保持原文件完整', async t => 
   assert.deepEqual(await fs.readdir(dirname(file)), ['monsters.json'])
 })
 
-test('新增头像可恢复旧草稿，导出不改 schema 或素材，仍拒绝数值约束变更', async t => {
+test('新增头像可恢复旧草稿，导出不改 schema 或素材，按新数值规则校验并拒绝错位注解', async t => {
   const { projects, project } = await fixture(t)
   const dir = project.directory
   const file = join(dir, 'image.png')
@@ -292,7 +356,8 @@ test('新增头像可恢复旧草稿，导出不改 schema 或素材，仍拒绝
   const health = altered.properties.monsters.properties.warden.properties.health
   health['x-sign'] = 'nonnegative'
   await fs.writeFile(path, JSON.stringify(altered))
-  await assert.rejects(projects.openSample(), /不兼容/)
+  const changed = await projects.openSample()
+  assert.equal(changed.definition.fields.find(f => f.gameKey === 'warden_health')!.sign, 'nonnegative')
   health['x-sign'] = 'positive'
   health['x-icon'] = { source }
   await fs.writeFile(path, JSON.stringify(altered))
@@ -343,7 +408,7 @@ test('一张图集仅读一次，非法裁剪、伪装 PNG 和超限图片各自
 
 test('跨旧上下限粘贴、草稿、导出和重新打开保持数值，拒绝负数和非正生命值', async t => {
   const { projects, project, file } = await fixture(t)
-  const s = new Sheet(project.data)
+  const s = new Sheet(project.data, project.definition)
   s.paste('5000\t0\t0.01', [[field('warden_health'), field('warden_damage'), field('warden_cooldown')]])
   s.edit([
     { key: 'warden_speed', value: '321' }, { key: 'hop_distance', value: '1' },
@@ -354,13 +419,13 @@ test('跨旧上下限粘贴、草稿、导出和重新打开保持数值，拒�
   const result = await projects.export(restored.session, restored.draft)
   const reopened = await projects.openSample()
   assert.deepEqual(reopened.data, result.data)
-  assert.deepEqual(reopened.data.monsters.warden, { health: 5000, damage: 0, cooldown: 0.01, speed: 321, walk_rate: 1 })
-  assert.equal(reopened.data.monsters.slime_king.damage, 1234567890.12)
-  assert.equal(reopened.data.monsters.slime.hop_distance, 1)
-  assert.equal(reopened.data.monsters.slime.hop_height, 0)
+  assert.deepEqual((reopened.data.monsters as Values).warden, { health: 5000, damage: 0, cooldown: 0.01, speed: 321, walk_rate: 1 })
+  assert.equal((reopened.data.monsters as Values).slime_king.damage, 1234567890.12)
+  assert.equal((reopened.data.monsters as Values).slime.hop_distance, 1)
+  assert.equal((reopened.data.monsters as Values).slime.hop_height, 0)
   for (const invalid of [{ health: 0 }, { damage: -1 }, { cooldown: 0.001 }]) {
     const bad = structuredClone(result.data)
-    Object.assign(bad.monsters.warden, invalid)
+    Object.assign((bad.monsters as Values).warden, invalid)
     await fs.writeFile(file, JSON.stringify(bad))
     await assert.rejects(projects.openSample(), /数值规则/)
   }
@@ -399,5 +464,5 @@ test('兼容已创建的旧版独立样例与草稿，升级 schema 后仍可恢
   await fs.writeFile(rulesFile, current)
   const upgraded = await projects.openSample()
   assert.deepEqual(upgraded.draft, patches)
-  assert.equal((await projects.export(upgraded.session, upgraded.draft)).data.monsters.warden.speed, 321)
+  assert.equal(((await projects.export(upgraded.session, upgraded.draft)).data.monsters as Values).warden.speed, 321)
 })

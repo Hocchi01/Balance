@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { FormatModule, ResizeTableModule, Tabulator, type ColumnDefinition } from 'tabulator-tables'
 import 'tabulator-tables/dist/css/tabulator.min.css'
-import { columnsFor, rows, type Group, type Field, type Sheet } from '../../shared/table'
+import { columnsFor, type Group, type Field, type Sheet } from '../../shared/table'
 import type { ProjectIcons } from '../../shared/project'
 import { portrait } from './portraits'
 
@@ -14,7 +14,8 @@ const emit = defineEmits<{
 }>()
 
 const host = ref<HTMLElement>()
-const columns = computed(() => columnsFor(props.group))
+const { rows, fields } = props.sheet.definition
+const columns = computed(() => columnsFor(props.group, fields))
 const matrix = computed(() => rows.map(r => columns.value.map(c => c.cells.get(r.id))))
 const barRatios = computed(() => columns.value.map((_, c) => {
   const values = matrix.value.map(row => {
@@ -22,7 +23,7 @@ const barRatios = computed(() => columns.value.map((_, c) => {
     return field && !props.errors.has(field.key) ? Number(props.sheet.value(field)) : 0
   })
   const max = Math.max(...values)
-  return values.map(value => max > 0 ? value / max : 0)
+  return values.map(value => max > 0 ? Math.max(0, value / max) : 0)
 }))
 let table: Tabulator | undefined
 let ready = false
@@ -32,7 +33,7 @@ let dragging = false
 let editor: HTMLInputElement | undefined
 let cancelEdit: (() => void) | undefined
 
-// The one fixed ID column reuses the same five static nodes across views.
+// The one fixed ID column reuses the row nodes across views.
 const portraits = new Map<string, HTMLElement>()
 function identity(id: string, name: string) {
   if (!portraits.has(id)) portraits.set(id, portrait(id, name, props.icons?.[id]))
@@ -48,10 +49,18 @@ watch(() => props.icons, () => {
 
 function definitions(): ColumnDefinition[] {
   return [{
-    field: 'id', title: '怪物名称 / ID', width: 160,
+    field: 'id', title: '名称 / ID', width: 160,
     formatter: cell => identity(cell.getValue(), cell.getRow().getData().name),
-  }, ...columns.value.map(({ label, column, unit, cells }): ColumnDefinition => ({
-    field: column, title: `${label} <small>${unit}</small>`, minWidth: props.group === '跳跃' ? 88 : 128,
+  }, ...columns.value.map(({ label, unit, cells }, index): ColumnDefinition => ({
+    field: 'value' + index, title: '', minWidth: Math.max(88, 24 + 13 * Math.max(label.length, unit.length)),
+    titleFormatter: () => {
+      const title = document.createElement('span')
+      const small = document.createElement('small')
+      small.textContent = unit
+      title.append(label + ' ', small)
+      title.title = [label, unit].filter(Boolean).join(' · ')
+      return title
+    },
     headerHozAlign: 'right', hozAlign: 'right',
     formatter: cell => {
       const field = cells.get(cell.getRow().getIndex())
@@ -63,7 +72,7 @@ function definitions(): ColumnDefinition[] {
 }
 
 function element({ r, c }: Point) {
-  return table!.getRow(rows[r].id).getCell(columns.value[c].column).getElement()
+  return table!.getRow(rows[r].id).getCell('value' + c).getElement()
 }
 function rectangle() {
   const top = Math.min(start.r, end.r), left = Math.min(start.c, end.c)
@@ -87,7 +96,7 @@ function paint() {
     cell.setAttribute('aria-selected', String(selected))
     const span = cell.querySelector('span')
     const value = f ? props.sheet.value(f) || '空值' : '—'
-    cell.title = f ? props.errors.get(f.key) ?? `${f.label} · ${value} ${f.unit}` : '此怪物不适用'
+    cell.title = f ? props.errors.get(f.key) ?? `${f.label} · ${value} ${f.unit}` : '此行不适用'
     if (span && span.textContent !== value) span.textContent = value
   }))
 }
@@ -160,7 +169,7 @@ function edit(initial?: string) {
   const input = document.createElement('input')
   editor = input
   input.maxLength = 128
-  input.setAttribute('aria-label', `${f.monster} ${f.label}`)
+  input.setAttribute('aria-label', `${f.rowName} ${f.label}`)
   input.value = initial ?? props.sheet.value(f)
   input.inputMode = 'decimal'
   function finish(cancel: boolean) {
@@ -222,7 +231,7 @@ function paste(event: ClipboardEvent) {
 </script>
 <template>
   <div class="grid-wrap">
-    <div ref="host" tabindex="0" aria-label="怪物数值表" @keydown="keydown" @pointerdown="pointer"
+    <div ref="host" tabindex="0" :aria-label="sheet.definition.title + '数值表'" @keydown="keydown" @pointerdown="pointer"
       @pointerover="pointer" @dblclick="($event.target as HTMLElement).closest('[data-r]') && edit()"
       @copy="copy" @paste="paste"></div>
   </div>

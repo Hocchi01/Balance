@@ -4,6 +4,33 @@ import type { TestContext } from 'node:test'
 import schema from '../sample/tools/tables/schemas/monsters.schema.json'
 import { Projects } from '../src/main/projects'
 
+export async function addTable(root: string, id: string) {
+  const row = {
+    type: 'object', required: ['rate', 'cap'], additionalProperties: false,
+    properties: {
+      rate: { title: '系数', type: 'number', minimum: -1, multipleOf: 0.05, 'x-group': '系数',
+        'x-less-or-equal': 'cap', 'x-game-key': 'rate' },
+      cap: { type: 'integer', maximum: 8 },
+    },
+  }
+  const rules = {
+    type: 'object', required: ['schema_version', id], additionalProperties: false,
+    properties: {
+      schema_version: { const: 3 },
+      [id]: {
+        type: 'object', required: ['a', 'b'], additionalProperties: false,
+        properties: { a: row, b: { ...row, title: '<b>二</b>' } },
+      },
+    },
+  }
+  const data = { schema_version: 3, [id]: { a: { rate: -0.15, cap: 2 }, b: { rate: 1, cap: 5 } } }
+  const schemaFile = join(root, 'tools/tables/schemas', id + '.schema.json')
+  const dataFile = join(root, 'data', id + '.json')
+  await writeFile(schemaFile, JSON.stringify(rules))
+  await writeFile(dataFile, JSON.stringify(data))
+  return { dataFile, schemaFile }
+}
+
 export async function fixture(t: TestContext) {
   await mkdir('.local', { recursive: true })
   const home = await mkdtemp(resolve('.local/run-'))

@@ -1,6 +1,6 @@
 # Balance
 
-独立的轻量 Godot 游戏数值表桌面客户端。第一版以 GunSoul 的五类怪物为样例，目标是让设计者在同一个窗口完成编辑、校验、查看差异、保存草稿和导出。
+独立的轻量 Godot 游戏数值表桌面客户端。自动识别项目中的数值表，在同一个窗口切换表格、编辑、校验、查看差异、保存草稿和导出。
 
 ## 安装和软件更新
 
@@ -17,7 +17,17 @@
 
 使用 Node.js 22.12+ 和 npm。在项目根目录执行 `npm ci` 安装依赖，`npm run dev` 启动开发窗口，`npm run build` 做类型检查与生产构建，`npm run pack` 生成当前平台的应用目录。输出目录为 out/ 和 release/。
 
-主进程负责文件权限、选择项目和导出。Preload 仅暴露业务方法。Vue 渲染层使用原生 CSS、Reka UI、Lucide 和 Tabulator。共享 TypeScript 模块负责 JSON Schema、Ajv 校验、变更记录与转换。避免提供通用文件读写 IPC，校验目标目录、文件名和符号链接边界。
+主进程负责文件权限、项目扫描、Schema 解析和导出。Preload 仅暴露业务方法。Vue 渲染层使用原生 CSS、Reka UI、Lucide 和 Tabulator。共享 TypeScript 模块负责数值校验、变更记录与转换。客户端校验目标目录、文件名和符号链接边界。
+
+## 自动识别数值表
+
+打开包含 `project.godot` 的项目时，Balance 扫描 `tools/tables/schemas/*.schema.json`，为每个 `<table>.schema.json` 查找同名的 `data/<table>.json`。新增表后点「重新载入」即可刷新左侧表目录，无需在客户端注册表名。缺少数据文件或校验失败的表会标出，点击可查看原因，其他有效表仍可编辑。
+
+- 使用 UTF-8 无 BOM 的普通 JSON 文件，单文件不超过 1 MiB。顶层包含整数 `schema_version` 和与文件名一致的集合键 `<table>`。版本须匹配 Schema 的 `properties.schema_version.const`。
+- 根、集合和行都是固定属性的对象，按 `<table>.<行 ID>.<字段键>` 逐层声明 `properties` 和 `required`。至少提供一个实际数值。可选字段未出现在数据中时不自动补值。暂不支持数组、动态键、引用和组合 Schema。
+- 字段支持 `number` 和 `integer`，可指定 `multipleOf`、`minimum`、`maximum`、`exclusiveMinimum`、`exclusiveMaximum`、`x-sign` 和指向同一行另一字段的 `x-less-or-equal`。显示信息取自 `title`、`x-group`、`x-unit` 和行级 `x-icon`。不同的行可共用同一个 `x-game-key`。完整配对示例见 [配置规范](skills/balance-config/SKILL.md)。
+
+切表前可先保存本机草稿，未保存的修改会触发确认。草稿按项目和表分别恢复。确认导出只替换当前的 `data/<table>.json`，并清理该表草稿。编辑期间如果项目标记、当前表的数据或 Schema 在外部发生变化，导出会中止。
 
 ## 最近项目
 
@@ -41,7 +51,7 @@ Balance 在本机用户数据目录的 `recent-projects.json` 中保留最近成
 npm run skill:install -- "/path/to/game"
 ```
 
-首次运行会创建 `.agents/skills/balance-config/`，包含通用配置说明 `SKILL.md` 和安装记录 `.balance-install.json`。可在游戏项目中使用「用 $balance-config 检查这张表的数据与 Schema 是否一致」。技能会按表名配对 `data/<table>.json` 和 `tools/tables/schemas/<table>.schema.json`，具体规则取自游戏项目。客户端可编辑的表仍取决于当前版本已接入的结构。
+首次运行会创建 `.agents/skills/balance-config/`，包含通用配置说明 `SKILL.md` 和安装记录 `.balance-install.json`。可在游戏项目中使用「用 $balance-config 检查这张表的数据与 Schema 是否一致」。具体规则取自游戏项目。客户端识别数值表无需安装 Skill。
 
 从 1.0.0 升级时，安装器会核对旧版技能附带的样例文件，确认未修改后随旧版一起移除。安装和升级均不修改游戏数据或项目 Schema。
 
@@ -57,7 +67,7 @@ npm run skill:install -- --check "/path/to/game"
 
 ## 试用独立样例
 
-启动后选择「打开独立样例」。首次使用会把仓库的 `sample/` 模板复制到 Electron 用户数据目录下的 `Balance Sample/`。再次打开沿用副本，缺失文件不会自动补写。页脚显示当前项目路径。「打开 Godot 项目」直接使用所选目录，首版仅接受与样例 v1 结构一致的项目。模板只包含项目标记、结构和数据。
+启动后选择「打开独立样例」。首次使用会把仓库的 `sample/` 模板复制到 Electron 用户数据目录下的 `Balance Sample/`。再次打开沿用副本，缺失文件不会自动补写。页脚显示当前项目路径。「打开 Godot 项目」直接使用所选目录。
 
 1. 在「基础属性」选中遗迹石像鬼的生命值，输入 `80`，按 Enter，再将攻击力改成 `25`。切到「移动」，将移动速度改成 `95`。
 2. 保存草稿后点「重新载入」。在「修改记录」核对三项修改，点记录可跳回单元格。草稿保存在本机用户数据目录的 `drafts/` 下，按项目真实路径隔离。源文件变化时旧草稿不会自动套用。
@@ -73,7 +83,7 @@ npm run skill:install -- --check "/path/to/game"
 | 撤销与重做 | ⌘ / Ctrl + Z、⌘ / Ctrl + Shift + Z，最多保留 200 步 |
 | 保存草稿 | ⌘ / Ctrl + S |
 
-## 怪物数值规则
+## 独立样例的怪物数值规则
 
 每个字段用 `type` 表示整数或普通数字，`multipleOf` 保留整数或两位小数的精度要求，`x-sign` 表示能否填零。怪物字段不设固定的 `minimum` 和 `maximum`。
 
@@ -86,9 +96,9 @@ npm run skill:install -- --check "/path/to/game"
 
 已有首版独立样例与草稿可继续使用，打开项目不会改写旧结构。游戏端需要同步更新怪物表读取和 F3 校验，旧游戏可能因超出原范围而回退到整表默认值。
 
-## 使用项目里的怪物头像
+## 使用项目里的行头像
 
-在 `tools/tables/schemas/monsters.schema.json` 的 `properties.monsters.properties.<怪物 ID>` 对象中添加可选的 `x-icon`，与 `title` 同级。例如石像鬼可以使用图集中的第一帧。
+在 `tools/tables/schemas/<table>.schema.json` 的 `properties.<table>.properties.<行 ID>` 对象中添加可选的 `x-icon`，与 `title` 同级。例如样例中的石像鬼可以使用图集中的第一帧。
 
 ```json
 {
@@ -117,7 +127,7 @@ git push --atomic origin main "$tag"
 - `npm run test:ui` 构建生产代码，再用 Playwright Core 调用无头 Chromium。可用 `BALANCE_CHROMIUM` 指向现有 chrome-headless-shell 可执行文件。原生窗口、目录对话框和 IPC 传输使用测试替身，执行构建后的主进程处理函数、preload、渲染层和实际文件操作。剪贴板事件用测试数据模拟。
 - `npm run pack` 生成当前平台应用目录。macOS 的本地构建使用 ad hoc 签名，未公证。
 
-## 首版实现与验收
+## 独立样例的首版验收记录
 
 1. 以当前项目选择入口为起点，支持在 Balance 内用独立样例工程跑通操作。识别 project.godot，读取 tools/tables/schemas/monsters.schema.json 与 data/monsters.json。未接入的项目给出明确提示。打开项目不得自动覆盖文件。
 2. 紧凑桌面布局，左侧表目录，顶部保存草稿与导出，中央 Tabulator，底部字段说明、修改记录和错误定位。单窗口单表实例，按基础属性、移动、跳跃、吐弹、跳砸切换视图。表内按稳定 ID 编辑，中文名与单位由结构定义提供。不可用属性显示只读短横线。

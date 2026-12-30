@@ -1,6 +1,6 @@
 import type { Appearance } from './appearance'
 import type { UpdateAction, UpdateStatus } from './update'
-import type { GameData, Patch } from './table'
+import type { Definition, GameData, Patch } from './table'
 
 export interface ProjectIcon {
   src: string
@@ -8,7 +8,11 @@ export interface ProjectIcon {
 }
 export type ProjectIcons = Record<string, ProjectIcon>
 
+export type TableEntry = { id: string; title: string; count: number; error?: string }
+
 export interface Project {
+  tables: TableEntry[]
+  definition: Definition
   icons?: ProjectIcons
   directory: string
   session: string
@@ -43,6 +47,7 @@ export interface BalanceApi {
   forgetProject(directory: string): Promise<string[]>
   openSample(): Promise<ProjectSelection>
   reloadProject(session: string): Promise<ProjectSelection>
+  switchTable(session: string, id: string): Promise<ProjectSelection>
   saveDraft(session: string, patches: Patch[]): Promise<void>
   exportTable(session: string, patches: Patch[]): Promise<Project>
 }

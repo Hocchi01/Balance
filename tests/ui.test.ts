@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 import { accents } from '../src/shared/appearance'
 import { bridge } from './bridge'
-import { fixture, png, setIcons } from './fixture'
+import { addTable, fixture, png, setIcons } from './fixture'
 
 test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
   const { home, file, project } = await fixture(t)
@@ -99,6 +99,30 @@ test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
   await button('打开独立样例').click()
   await cell(1, 0).waitFor()
   assert.equal(await page.locator('.identity svg').count(), 5)
+  const extra = await addTable(project.directory, 'rarity')
+  await button('重新载入').click()
+  const tableButton = (id: string) => page.locator('.catalog button').filter({ hasText: id })
+  await tableButton('rarity').click()
+  await page.locator('.identity').filter({ hasText: '<b>二</b>' }).waitFor()
+  assert.equal(await cell(0, 0).innerText(), '-0.15')
+  await cell(0, 0).click()
+  await input('0.35')
+  await tableButton('怪物').click()
+  await button('取消').click()
+  assert.equal(await cell(0, 0).innerText(), '0.35')
+  await button('保存草稿').click()
+  await tableButton('怪物').click()
+  await page.getByText('monsters.json', { exact: true }).waitFor()
+  await tableButton('rarity').click()
+  await page.getByText('已恢复本机草稿').waitFor()
+  await button('导出').click()
+  await page.getByText(/data\/rarity.json/).waitFor()
+  await button('确认导出').click()
+  await page.getByText('已导出并回读核对').waitFor()
+  assert.equal(JSON.parse(await readFile(extra.dataFile, 'utf8')).rarity.a.rate, 0.35)
+  assert.equal(await readFile(file, 'utf8'), source)
+  await tableButton('怪物').click()
+  await page.getByText('monsters.json', { exact: true }).waitFor()
   selectedDirectory = resolve(home, 'icons')
   await cp(project.directory, selectedDirectory, { recursive: true })
   await cp('scripts', resolve(home, 'scripts'), { recursive: true })

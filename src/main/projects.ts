@@ -1,37 +1,20 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { lstat, mkdir, open, realpath, rename, rm } from 'node:fs/promises'
+import { lstat, mkdir, open, readdir, realpath, rename, rm } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import Ajv from 'ajv'
-import schema from '../../sample/tools/tables/schemas/monsters.schema.json'
-import { checkPatches, Sheet, validPrecision, validSign, type GameData } from '../shared/table'
-import type { Project } from '../shared/project'
+import { checkPatches, Sheet, type GameData } from '../shared/table'
+import type { Project, TableEntry } from '../shared/project'
 import { loadIcons } from './icons'
-import { previousRules, splitSchema } from './schema'
+import { describe } from './schema'
+import { previousRules, originalId } from './legacy'
 
 const marker = 'project.godot'
-const definition = 'tools/tables/schemas/monsters.schema.json'
-const table = 'data/monsters.json'
 const historyFile = 'recent-projects.json'
 const recentLimit = 10
-// Exclude optional display metadata from draft fingerprints.
-const baseRules = JSON.stringify(schema, null, 2) + '\n'
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const missing = (err: unknown) => (err as NodeJS.ErrnoException)?.code === 'ENOENT'
 
-// Compile only the bundled v1 schema. Project JSON is never executable input to Ajv.
-const ajv = new Ajv({ ownProperties: true })
-ajv.addKeyword({ keyword: 'x-sign', type: 'number', schemaType: 'string', validate: validSign })
-// Division by 0.01 is lossy for large JSON numbers. These are the only two
-// steps supported by our fixed schema. Check their decimal form directly.
-ajv.removeKeyword('multipleOf').addKeyword({
-  keyword: 'multipleOf', type: 'number', schemaType: 'number',
-  validate: (step: number, n: number) => validPrecision(step, String(n)),
-})
-for (const keyword of ['x-unit', 'x-group', 'x-game-key']) ajv.addKeyword(keyword)
-const validate = ajv.compile<GameData>(schema)
-
-// JSON.parse may round a long literal before Ajv sees it. Compare decimal
+// JSON.parse may round a long literal before validation. Compare decimal
 // digits and scale, allowing equivalent spellings such as 1.00 and 1e0.
 function decimalParts(text: string) {
   const [mantissa, exponent = '0'] = text.toLowerCase().split('e')
@@ -48,16 +31,10 @@ function parseTable(raw: string) {
     const source = context?.source
     if (typeof value === 'number' && source && source !== String(value)
       && decimalParts(source) !== decimalParts(String(value)))
-      throw Error(`怪物表字段 ${key} 无法精确读取，请减少有效位数`)
+      throw Error(`数值表字段 ${key} 无法精确读取，请减少有效位数`)
     return value
   })
-  if (!validate(data)) {
-    const error = validate.errors![0]
-    const field = error.params.missingProperty ?? error.params.additionalProperty ?? ''
-    throw Error(`怪物表不符合首版结构或数值规则：${error.instancePath}/${field}（${error.keyword}）`)
-  }
-  new Sheet(data).serialize() // also check decimal precision and cross-field constraints
-  return data
+  return data as GameData
 }
 
 async function rootOf(directory: string) {
@@ -98,32 +75,71 @@ async function read(root: string, name: string) {
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await readBytes(root, name))
 }
 
-async function snapshot(root: string) {
+const schemaDir = 'tools/tables/schemas'
+const rulesPath = (id: string) => `${schemaDir}/${id}.schema.json`
+const tablePath = (id: string) => `data/${id}.json`
+
+async function snapshot(root: string, id: string) {
+  const godot = await read(root, marker)
+  const rules = await read(root, rulesPath(id))
+  const parsedRules = JSON.parse(rules)
+  if (parsedRules?.type !== 'object') throw Error('结构不兼容，根节点必须为 object')
+  const raw = await read(root, tablePath(id))
+  const data = parseTable(raw)
   try {
-    const godot = await read(root, marker)
-    const rules = await read(root, definition)
-    const icons = splitSchema(rules)
-    const raw = await read(root, table)
+    const { definition, icons, baseRules, legacy } = describe(id, parsedRules, data)
+    new Sheet(data, definition).serialize()
     const revision = hash(JSON.stringify([godot, rules, raw]))
-    const draftRevision = rules === baseRules ? revision : hash(JSON.stringify([godot, baseRules, raw]))
+    const draftRevision = hash(JSON.stringify([godot, baseRules, raw]))
     const matchesDraft = (saved: unknown) => saved === draftRevision || saved === revision
-      || saved === hash(JSON.stringify([godot, previousRules, raw]))
-    return { data: parseTable(raw), revision, draftRevision, icons, matchesDraft }
-  } catch (err) {
-    if (missing(err)) {
-      if ((err as NodeJS.ErrnoException).path === join(root, marker)) throw Error('请选择包含 project.godot 的项目根目录')
-      throw Error(`项目尚未接入，请检查 ${definition} 和 ${table}`)
-    }
-    if (err instanceof SyntaxError) throw Error('怪物表或结构文件不是有效的 JSON')
-    throw err
+      || (legacy && saved === hash(JSON.stringify([godot, previousRules, raw])))
+    return { data, definition, revision, draftRevision, icons, matchesDraft }
+  } catch (error) {
+    throw Error('结构或数值规则错误，' + (error as Error).message)
   }
 }
+
+async function discover(root: string, preferred?: string) {
+  let files: string[]
+  try {
+    await read(root, marker)
+    files = await readdir(dirname(await target(root, schemaDir + '/_')))
+  } catch (err) {
+    if (!missing(err)) throw err
+    if ((err as NodeJS.ErrnoException).path === join(root, marker)) throw Error('请选择包含 project.godot 的项目根目录')
+    throw Error('项目尚未接入，请检查 ' + schemaDir)
+  }
+  const tables: TableEntry[] = []
+  let active: Awaited<ReturnType<typeof snapshot>> | undefined
+  for (const file of files.sort()) {
+    if (!file.endsWith('.schema.json')) continue
+    const id = file.slice(0, -'.schema.json'.length)
+    try {
+      if (!id || id === 'schema_version' || /[\\/:\x00-\x1f]/.test(id) || /^\.+$/.test(id))
+        throw Error('无效表名')
+      const item = await snapshot(root, id)
+      tables.push({ id, title: item.definition.title, count: item.definition.rows.length })
+      if (!active || id === preferred) active = item
+    } catch (err) {
+      const error = missing(err) ? '项目尚未接入，缺少 ' + tablePath(id)
+        : err instanceof SyntaxError ? 'JSON 格式错误' : (err as Error).message
+      tables.push({ id, title: id, count: 0, error })
+    }
+  }
+  const errors = tables.filter(item => item.error).map(item => item.id + '：' + item.error).join('；')
+  if (!active) throw Error(errors || '项目尚未接入，未找到 *.schema.json')
+  return { ...active, tables }
+}
+
+// Keep existing single-table drafts reachable after upgrading.
+const draftName = (root: string, id: string) =>
+  hash(id === originalId ? root : JSON.stringify([root, id])) + '.json'
 
 async function replace(root: string, name: string, content: string, beforeCommit: (raw: string) => Promise<void>) {
   const temp = name + '.' + randomUUID() + '.tmp'
   const path = await target(root, temp)
   const destination = await target(root, name)
-  const mode = name === table ? (await lstat(destination).catch(err => {
+  const mode = name.startsWith('data/') ? (await lstat(destination).catch(err => {
     if (!missing(err)) throw err
   }))?.mode : undefined
   const handle = await open(path, 'wx', 0o600)
@@ -157,7 +173,9 @@ async function draftRoot(home: string) {
   return rootOf(directory)
 }
 
-type Session = { directory: string; session: string; revision: string; draftRevision: string; data: GameData }
+type Session = Pick<Project, 'directory' | 'session' | 'data' | 'definition' | 'tables'> & {
+  revision: string; draftRevision: string
+}
 
 export class Projects {
   private active?: Session
@@ -200,12 +218,12 @@ export class Projects {
     } catch (err) {
       if (!missing(err)) throw err
       const template = await rootOf(this.sample)
-      await snapshot(template)
+      const { tables } = await discover(template)
       // A first launch creates a private copy. Never refill a missing file on reopen.
       const staging = join(home, 'sample-' + randomUUID())
       await mkdir(staging)
       try {
-        for (const name of [marker, definition, table]) {
+        for (const name of [marker, ...tables.filter(t => !t.error).flatMap(t => [rulesPath(t.id), tablePath(t.id)])]) {
           await mkdir(dirname(join(staging, name)), { recursive: true })
           await replace(staging, name, await read(template, name), async () => {})
         }
@@ -232,20 +250,25 @@ export class Projects {
     return project
   }
 
-  private async load(directory: string): Promise<Project> {
+  private async load(directory: string, preferred?: string, catalog?: TableEntry[]): Promise<Project> {
     const root = await rootOf(directory)
-    const { data, revision, draftRevision, icons, matchesDraft } = await snapshot(root)
-    const result: Project = { directory: root, session: randomUUID(), data }
+    const source = catalog && preferred
+      ? { ...await snapshot(root, preferred), tables: catalog }
+      : await discover(root, preferred)
+    const { data, revision, draftRevision, icons, matchesDraft, definition } = source
+    const tables = source.tables.map(t => t.id === definition.id
+      ? { id: t.id, title: definition.title, count: definition.rows.length } : t)
+    const result: Project = { directory: root, session: randomUUID(), data, definition, tables }
     if (icons.size) result.icons = await loadIcons(icons, name => readBytes(root, name))
     try {
-      const draft = JSON.parse(await read(await rootOf(join(this.home, 'drafts')), hash(root) + '.json'))
-      checkPatches(draft.patches)
+      const draft = JSON.parse(await read(await rootOf(join(this.home, 'drafts')), draftName(root, definition.id)))
+      checkPatches(draft.patches, definition.fields)
       if (matchesDraft(draft.revision)) result.draft = draft.patches
       else result.notice = '源文件已变化，旧草稿未自动载入。再次保存将替换旧草稿。'
     } catch (err) {
       if (!missing(err)) result.notice = '本机草稿无法读取，已打开源文件。'
     }
-    this.active = { directory: root, session: result.session, data, revision, draftRevision }
+    this.active = { directory: root, session: result.session, data, revision, draftRevision, definition, tables }
     return result
   }
 
@@ -254,13 +277,21 @@ export class Projects {
     return this.active
   }
   directory(session: string) { return this.current(session).directory }
-  reload(session: string) { return this.load(this.directory(session)) }
+  reload(session: string) {
+    const current = this.current(session)
+    return this.load(current.directory, current.definition.id)
+  }
+  switchTable(session: string, id: string) {
+    const current = this.current(session)
+    if (!current.tables.some(t => t.id === id && !t.error)) throw Error('未识别的表')
+    return this.load(current.directory, id, current.tables)
+  }
 
   async save(session: string, patches: unknown) {
-    const { directory, draftRevision } = this.current(session)
-    checkPatches(patches)
+    const { directory, draftRevision, definition } = this.current(session)
+    checkPatches(patches, definition.fields)
     const root = await draftRoot(this.home)
-    const name = hash(directory) + '.json'
+    const name = draftName(directory, definition.id)
     const content = JSON.stringify({ revision: draftRevision, patches: patches.map(({ key, value }) => ({ key, value })) })
     await replace(root, name, content, async () => {
       this.current(session)
@@ -269,31 +300,32 @@ export class Projects {
   }
 
   async export(session: string, patches: unknown): Promise<Project> {
-    const { directory, revision, data } = this.current(session)
-    const sheet = new Sheet(data)
-    checkPatches(patches)
+    const { directory, revision, data, definition, tables } = this.current(session)
+    const table = tablePath(definition.id)
+    const sheet = new Sheet(data, definition)
+    checkPatches(patches, definition.fields)
     sheet.edit(patches)
     if (!sheet.changes.length) throw Error('没有需要导出的修改')
     const output = sheet.serialize()
     const checkSource = async () => {
       this.current(session)
-      const latest = await snapshot(directory)
+      const latest = await snapshot(directory, definition.id)
       if (latest.revision !== revision) throw Error('项目文件已被外部修改，导出已取消。请重新载入后核对。')
     }
     await checkSource()
     await replace(directory, table, output, async raw => {
-      parseTable(raw)
+      new Sheet(parseTable(raw), definition).serialize()
       await checkSource()
     })
     // Once rename succeeds, never report the operation as an uncommitted write.
     try {
-      const after = await snapshot(directory)
-      if (new Sheet(after.data).serialize() !== output) throw Error()
-      const next = { directory, session: randomUUID(), data: after.data }
+      const after = await snapshot(directory, definition.id)
+      if (new Sheet(after.data, definition).serialize() !== output) throw Error()
+      const next = { directory, session: randomUUID(), data: after.data, definition, tables }
       this.active = { ...next, revision: after.revision, draftRevision: after.draftRevision }
       try {
         const root = await rootOf(join(this.home, 'drafts'))
-        const name = hash(directory) + '.json'
+        const name = draftName(directory, definition.id)
         await read(root, name)
         await rm(await target(root, name))
       } catch (err) {
