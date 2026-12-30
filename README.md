@@ -8,6 +8,28 @@
 
 主进程负责文件权限、选择项目和导出。Preload 仅暴露业务方法。Vue 渲染层使用原生 CSS、Reka UI、Lucide 和 Tabulator。共享 TypeScript 模块负责 JSON Schema、Ajv 校验、变更记录与转换。避免提供通用文件读写 IPC，校验目标目录、文件名和符号链接边界。
 
+## 给游戏项目安装或更新 Skill
+
+在欢迎页点击「安装或更新项目 Skill」，选择包含 `project.godot` 的游戏根目录，尚未创建数值表也能安装。已打开项目时，左侧「项目」下的「Skill」会自动显示安装状态。点击它可查看安装位置、项目版本与 Balance 内置版本，再点击「安装 Skill」或「更新 Skill」。外部修改后可点「重新检查」刷新状态。版本检查在本机完成，比较的是当前客户端随附的 Skill。
+
+也可在 Balance 根目录使用 Node.js 22.12+ 执行以下命令。安装脚本只用 Node 内置模块，无需安装客户端依赖。
+
+```sh
+npm run skill:install -- "/path/to/game"
+```
+
+首次运行会创建 `.agents/skills/balance-config/`，其中包含独立的配置规则、标准 Schema、完整数据样例和安装记录 `.balance-install.json`。脚本只管理该技能，不改游戏数据。可在游戏项目中用 `$balance-config` 指定技能，例如「用 $balance-config 检查怪物表并把遗迹石像鬼的移速改为 95」。
+
+更新本地 Balance 仓库后，重跑同一命令即可升级。版本和内容相同会跳过。脚本拒绝降级、覆盖同名非托管目录或覆盖本地修改。遇到冲突时先检查差异，保留需要的内容，再将旧技能移到扫描目录外并重新安装。
+
+只检查本地仓库与已安装版本的差异可运行以下命令。退出码 `0` 表示一致，`1` 表示可安装或升级，`2` 表示冲突或执行失败。
+
+```sh
+npm run skill:install -- --check "/path/to/game"
+```
+
+维护时在 [SKILL.md](skills/balance-config/SKILL.md) 的 `metadata.version` 递增三段式版本号，依次为主版本、次版本、修订号。规则或 `sample/` 下的怪物数据、Schema 模板变化时一起升版，运行 `npm test`。技能版本独立于客户端版本和数据的 `schema_version`。
+
 ## 试用独立样例
 
 启动后选择「打开独立样例」。首次使用会把仓库的 `sample/` 模板复制到 Electron 用户数据目录下的 `Balance Sample/`。再次打开沿用副本，缺失文件不会自动补写。页脚显示当前项目路径。「打开 Godot 项目」直接使用所选目录，首版仅接受与样例 v1 结构一致的项目。模板只包含项目标记、结构和数据。

@@ -49,6 +49,7 @@ h1 { font-size: 17px; font-weight: 550; margin: 25px 0 5px }
 .welcome p.muted { font-size: 12px }
 .launch-actions, .actions { display: flex; gap: 10px; margin: 24px 0 14px }
 .launch-actions button { flex: 1; height: 38px }
+.welcome .skill-launch { width: 100%; margin-top: 18px; height: 35px }
 .workspace {
   height: 100vh; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr);
   grid-template-rows: 54px minmax(0, 1fr) 27px;

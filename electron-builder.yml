@@ -11,6 +11,10 @@ mac:
 win:
   electronLanguages: [en-US, zh-CN]
 extraResources:
+  - from: skills/balance-config
+    to: skills/balance-config
+    filter:
+      - SKILL.md
   - from: sample
     to: sample
     filter:

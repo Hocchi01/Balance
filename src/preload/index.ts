@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { BalanceApi } from '../shared/project'
 
 const api: BalanceApi = {
+  selectSkillProject: () => ipcRenderer.invoke('skill:select'),
+  checkSkill: session => ipcRenderer.invoke('skill:check', session),
+  installSkill: session => ipcRenderer.invoke('skill:install', session),
   selectProject: () => ipcRenderer.invoke('project:select'),
   openSample: () => ipcRenderer.invoke('project:sample'),
   reloadProject: session => ipcRenderer.invoke('project:reload', session),

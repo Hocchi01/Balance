@@ -1,5 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { manageSkill } from '../../scripts/skill.mjs'
 import type { Project, ProjectSelection } from '../shared/project'
 
 app.setName('Balance')
@@ -33,10 +35,16 @@ else {
     owner?.focus()
   })
   app.whenReady().then(() => {
+    const resources = app.isPackaged ? process.resourcesPath : app.getAppPath()
     let service: Promise<import('./projects').Projects> | undefined
     const projects = () => service ??= import('./projects').then(({ Projects }) =>
-      new Projects(app.getPath('userData'), join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'sample')),
+      new Projects(app.getPath('userData'), join(resources, 'sample')),
     )
+    let chosen: { session: string; directory: string } | undefined
+    async function skillRoot(session: string) {
+      if (chosen && session === chosen.session) return chosen.directory
+      return (await projects()).directory(session)
+    }
     let busy = false
     function handle(channel: string, run: (owner: BrowserWindow, session: string, patches: unknown) => Promise<unknown>) {
       ipcMain.handle(channel, async (event, session, patches) => {
@@ -48,7 +56,18 @@ else {
         finally { busy = false }
       })
     }
+    handle('skill:select', async owner => {
+      const result = await dialog.showOpenDialog(owner, {
+        title: '选择要管理 Skill 的 Godot 项目', properties: ['openDirectory'],
+      })
+      if (result.canceled || !result.filePaths[0]) return null
+      chosen = { directory: result.filePaths[0], session: randomUUID() }
+      return { session: chosen.session, status: manageSkill(chosen.directory, resources) }
+    })
+    handle('skill:check', async (_, session) => manageSkill(await skillRoot(session), resources))
+    handle('skill:install', async (_, session) => manageSkill(await skillRoot(session), resources, true))
     handle('project:select', async (owner): Promise<ProjectSelection> => {
+      chosen = undefined
       const result = await dialog.showOpenDialog(owner, {
         title: '选择 Godot 项目目录', properties: ['openDirectory'],
       })
@@ -56,7 +75,10 @@ else {
       if (result.canceled || !directory) return { status: 'cancelled' }
       return selection(async () => (await projects()).select(directory))
     })
-    handle('project:sample', () => selection(async () => (await projects()).openSample()))
+    handle('project:sample', () => {
+      chosen = undefined
+      return selection(async () => (await projects()).openSample())
+    })
     handle('project:reload', (_, session) => selection(async () => (await projects()).reload(session)))
     handle('project:draft', async (_, session, patches) => (await projects()).save(session, patches))
     handle('project:export', async (_, session, patches) => (await projects()).export(session, patches))

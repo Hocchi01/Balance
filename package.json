@@ -13,8 +13,9 @@
     "typecheck": "vue-tsc --noEmit",
     "build": "npm run typecheck && electron-vite build",
     "pack": "npm run build && electron-builder --dir --publish never",
+    "skill:install": "node scripts/install-skill.mjs",
     "test:compile": "tsc -p tests/tsconfig.json",
-    "test": "npm run test:compile && node --test .local/tests/tests/core.test.js",
+    "test": "npm run test:compile && node --test .local/tests/tests/core.test.js .local/tests/tests/skill.test.js",
     "test:ui": "npm run build && npm run test:compile && node --test .local/tests/tests/ui.test.js"
   },
   "devDependencies": {

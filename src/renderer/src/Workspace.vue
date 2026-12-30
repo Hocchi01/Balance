@@ -8,6 +8,7 @@ import {
 import { Sheet, fields, groups, constraint, type Field, type Group } from '../../shared/table'
 import type { Project } from '../../shared/project'
 import Grid from './Grid.vue'
+import SkillManager from './SkillManager.vue'
 
 const props = defineProps<{ initial: Project }>()
 const grid = ref<InstanceType<typeof Grid>>()
@@ -171,6 +172,7 @@ onBeforeUnmount(() => {
       <div class="file"><FileJson />monsters.json</div>
       <div class="spacer"></div>
       <div class="caption">项目</div>
+      <SkillManager :key="project.session" :session="project.session" />
       <button @click="request('reload')" title="重新读取文件和本机草稿"><RefreshCw />重新载入</button>
       <button @click="request('sample')"><Play />独立样例</button>
       <button @click="request('switch')"><FolderOpen />切换项目</button>

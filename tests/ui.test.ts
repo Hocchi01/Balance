@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { appendFile, cp, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 import { bridge } from './bridge'
@@ -39,14 +40,39 @@ test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
     await press('Enter')
   }
   await page.goto('http://localhost/index.html')
+  await assert.rejects(api.installSkill(home), /项目已切换/)
+  selectedDirectory = resolve(home, '新项目')
+  await mkdir(selectedDirectory)
+  await writeFile(resolve(selectedDirectory, 'project.godot'), '')
+  const skill = '.agents/skills/balance-config/SKILL.md'
+  const bundled = await readFile('skills/balance-config/SKILL.md', 'utf8')
+  await button('安装或更新项目 Skill').click()
+  await button('安装 Skill').waitFor()
+  await assert.rejects(readFile(resolve(selectedDirectory, skill)), { code: 'ENOENT' })
+  await button('安装 Skill').click()
+  await page.getByText('安装完成').waitFor()
+  assert.equal(await readFile(resolve(selectedDirectory, skill), 'utf8'), bundled)
+  await button('关闭').click()
+  await button('安装或更新项目 Skill').click()
+  await page.getByText('已是最新', { exact: true }).waitFor()
+  assert.equal(await button('更新 Skill').count(), 0)
+  await button('关闭').click()
+  const previous = await api.selectSkillProject()
+  selectedDirectory = home
   await button('打开 Godot 项目').click()
   await page.getByText(/请选择包含 project.godot/).waitFor()
+  await assert.rejects(api.installSkill(previous!.session), /项目已切换/)
   await button('打开独立样例').click()
   await cell(1, 0).waitFor()
   await page.screenshot({ path: '.local/grid.png' })
   assert.equal(await page.locator('.identity svg').count(), 5)
   selectedDirectory = resolve(home, 'icons')
   await cp(project.directory, selectedDirectory, { recursive: true })
+  await cp('sample', resolve(home, 'sample'), { recursive: true })
+  await cp('scripts', resolve(home, 'scripts'), { recursive: true })
+  await mkdir(resolve(home, 'skills/balance-config'), { recursive: true })
+  await writeFile(resolve(home, 'skills/balance-config/SKILL.md'), bundled.replace(/version: "[\d.]+"/, 'version: "0.9.0"'))
+  execFileSync(process.execPath, [resolve(home, 'scripts/install-skill.mjs'), selectedDirectory])
   await writeFile(resolve(selectedDirectory, 'sheet.png'), png)
   await writeFile(resolve(selectedDirectory, 'corrupt.png'), png.subarray(0, 33))
   await setIcons(selectedDirectory, {
@@ -72,6 +98,23 @@ test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
   await cell(1, 0).click()
   await page.getByText(/非负数（≥ 0）/).waitFor()
   await input('321')
+  await page.locator('aside .skill-launch').filter({ hasText: '可更新' }).click()
+  await page.getByText('0.9.0').waitFor()
+  await page.screenshot({ path: '.local/skill-update.png' })
+  await button('更新 Skill').click()
+  await page.getByText('更新完成').waitFor()
+  const installed = resolve(selectedDirectory, skill)
+  assert.equal(await readFile(installed, 'utf8'), bundled)
+  assert.equal(await readFile(resolve(selectedDirectory, 'data/monsters.json'), 'utf8'), source)
+  await appendFile(installed, '本地修改')
+  await button('重新检查').click()
+  await page.getByRole('alert').filter({ hasText: '本地改动' }).waitFor()
+  assert.equal(await button('更新 Skill').count(), 0)
+  await writeFile(installed, bundled)
+  await button('重新检查').click()
+  await page.getByRole('dialog').getByText('已是最新').waitFor()
+  await button('关闭').click()
+  assert.equal(await cell(1, 0).innerText(), '321')
   await tab('基础属性')
   await cell(1, 0).click()
   await page.getByText(/正数（> 0）/).waitFor()
@@ -94,6 +137,7 @@ test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
   await page.locator('.identity canvas').waitFor()
   assert.deepEqual(await pixels(), [[red, red]])
   await button('独立样例').click()
+  await page.locator('aside .skill-launch').filter({ hasText: '未安装' }).waitFor()
   await page.locator('.identity svg').nth(4).waitFor()
   assert.equal(await page.locator('.identity canvas').count(), 0)
   await cell(1, 0).click()

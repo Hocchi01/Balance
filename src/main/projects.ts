@@ -209,7 +209,8 @@ export class Projects {
     if (!this.active || session !== this.active.session) throw Error('项目已切换，请重新打开')
     return this.active
   }
-  reload(session: string) { return this.select(this.current(session).directory) }
+  directory(session: string) { return this.current(session).directory }
+  reload(session: string) { return this.select(this.directory(session)) }
 
   async save(session: string, patches: unknown) {
     const { directory, draftRevision } = this.current(session)

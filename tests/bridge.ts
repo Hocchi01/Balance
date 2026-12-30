@@ -41,7 +41,7 @@ export async function bridge(home: string, chooseDirectory = () => home) {
     require(resolve('out/main/index.js'))
     require(resolve('out/preload/index.js'))
     await Promise.resolve()
-    assert.equal(handlers.size, 5)
+    assert.equal(handlers.size, 8)
     await assert.rejects(handlers.get('project:sample')!({ ...event, senderFrame: {} }), /请求来源无效/)
     return api
   } finally {

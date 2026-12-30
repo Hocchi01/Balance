@@ -20,7 +20,18 @@ export type ProjectSelection =
   | { status: 'cancelled' }
   | { status: 'invalid'; message: string }
 
+export interface SkillStatus {
+  dir: string
+  version: string
+  installed: string | null
+  state: 'missing' | 'current' | 'update' | 'newer' | 'blocked'
+  message?: string
+}
+
 export interface BalanceApi {
+  selectSkillProject(): Promise<{ session: string; status: SkillStatus } | null>
+  checkSkill(session: string): Promise<SkillStatus>
+  installSkill(session: string): Promise<SkillStatus>
   selectProject(): Promise<ProjectSelection>
   openSample(): Promise<ProjectSelection>
   reloadProject(session: string): Promise<ProjectSelection>

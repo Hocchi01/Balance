@@ -2,6 +2,7 @@
 import { defineAsyncComponent, ref, shallowRef } from 'vue'
 import { FolderOpen, Layers, Play } from '@lucide/vue'
 import type { Project } from '../../shared/project'
+import SkillManager from './SkillManager.vue'
 import './style.css'
 
 const Workspace = defineAsyncComponent(() => import('./Workspace.vue'))
@@ -33,6 +34,7 @@ async function open(sample: boolean) {
         <button :disabled="loading" @click="open(true)"><Play />打开独立样例</button>
       </div>
       <p class="muted">独立样例包含 5 类怪物、33 项数值。首次打开会创建本机副本，之后可继续编辑。</p>
+      <SkillManager v-if="!loading" />
       <p v-if="error" role="alert">{{ error }}</p>
     </section>
   </main>
