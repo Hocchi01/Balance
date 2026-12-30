@@ -11,8 +11,6 @@ const stat = path => lstatSync(path, { throwIfNoEntry: false })
 function bundle(root) {
   const files = {
     'SKILL.md': readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8'),
-    'assets/monsters.json': readFileSync(join(root, 'sample/data/monsters.json'), 'utf8'),
-    'assets/monsters.schema.json': readFileSync(join(root, 'sample/tools/tables/schemas/monsters.schema.json'), 'utf8'),
   }
   const header = files['SKILL.md'].split(/^---\r?$/m)[1]
   const version = header?.match(/^  version: "([\d.]+)"\r?$/m)?.[1]
@@ -37,19 +35,20 @@ function installed(dir) {
     if (!info?.isFile() || info.nlink !== 1 || info.size > 1024 * 1024) throw Error(changed)
     return readFileSync(path, 'utf8')
   }
-  // Automatic checks must never crawl arbitrary project files or follow links.
-  if (readdirSync(dir).length !== 3 || !stat(join(dir, 'assets'))?.isDirectory()
-    || readdirSync(join(dir, 'assets')).length !== 2) throw Error(changed)
-  const files = {
-    'SKILL.md': read('SKILL.md'),
-    'assets/monsters.json': read('assets/monsters.json'),
-    'assets/monsters.schema.json': read('assets/monsters.schema.json'),
-  }
   let record
   try { record = JSON.parse(read(receipt)) }
   catch { throw Error('安装记录损坏，请检查 .balance-install.json') }
-  if (record?.hash !== fingerprint(files) || typeof record.version !== 'string'
-    || !/^\d+\.\d+\.\d+$/.test(record.version)) throw Error(changed)
+  if (typeof record?.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(record.version)) throw Error(changed)
+  const files = { 'SKILL.md': read('SKILL.md') }
+  // Only the original release included table templates. Verify them before replacing it.
+  if (record.version === '1.0.0' && stat(join(dir, 'assets'))) {
+    const assets = join(dir, 'assets')
+    if (readdirSync(dir).length !== 3 || !stat(assets).isDirectory() || readdirSync(assets).length !== 2)
+      throw Error(changed)
+    files['assets/monsters.json'] = read('assets/monsters.json')
+    files['assets/monsters.schema.json'] = read('assets/monsters.schema.json')
+  } else if (readdirSync(dir).length !== 2) throw Error(changed)
+  if (record.hash !== fingerprint(files)) throw Error(changed)
   return record
 }
 
@@ -58,7 +57,7 @@ function publish(dir, files, record, updating) {
   const next = join(temp, 'next')
   const old = join(temp, 'old')
   try {
-    mkdirSync(join(next, 'assets'), { recursive: true })
+    mkdirSync(next)
     for (const [key, content] of Object.entries(files)) writeFileSync(join(next, key), content)
     writeFileSync(join(next, receipt), JSON.stringify(record, null, 2) + '\n')
     if (updating) renameSync(dir, old)

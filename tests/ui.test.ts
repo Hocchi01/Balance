@@ -101,7 +101,6 @@ test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
   assert.equal(await page.locator('.identity svg').count(), 5)
   selectedDirectory = resolve(home, 'icons')
   await cp(project.directory, selectedDirectory, { recursive: true })
-  await cp('sample', resolve(home, 'sample'), { recursive: true })
   await cp('scripts', resolve(home, 'scripts'), { recursive: true })
   await mkdir(resolve(home, 'skills/balance-config'), { recursive: true })
   await writeFile(resolve(home, 'skills/balance-config/SKILL.md'), bundled.replace(/version: "[\d.]+"/, 'version: "0.9.0"'))

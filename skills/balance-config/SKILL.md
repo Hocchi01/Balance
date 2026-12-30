@@ -1,67 +1,92 @@
 ---
 name: balance-config
-description: 在 Godot 游戏项目中接入、修改或检查 Balance v1 怪物数值表。涉及 data/monsters.json、monsters.schema.json、怪物基础值、x-game-key 映射或 x-icon 头像时使用。
+description: 在 Godot 游戏项目中创建、修改或审查 Balance 配置表。涉及 data 目录下的表数据、tools/tables/schemas 下的 JSON Schema、字段约束、显示信息、游戏键映射或表结构迁移时使用。
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
-# Balance 游戏配置
+# Balance 配置表
 
-以含 `project.godot` 的游戏目录为根。先读项目中的目标配置，按本技能和随附模板核对。模板路径相对于本文件，游戏路径相对于项目根。无需访问 Balance 仓库。
+从包含 `project.godot` 的游戏根目录开始。按表名定位数据和 Schema，再查游戏中加载该表的代码与测试。所有规则都可从本技能和当前游戏项目获取。
 
-| 游戏路径 | 用途 | 随附模板 |
-| --- | --- | --- |
-| `project.godot` | 标记项目根，保留原文件 | 无 |
-| `data/monsters.json` | 游戏加载的基础数值，Balance 导出只替换此文件 | [完整数据样例](assets/monsters.json) |
-| `tools/tables/schemas/monsters.schema.json` | 固定结构、显示信息、数值约束和游戏键映射 | [标准 Schema](assets/monsters.schema.json) |
+## 一张表对应一对文件
 
-三个文件均用 UTF-8，每个至多 1 MiB，使用真实目录和普通单链接文件。JSON 不带 BOM、注释、重复键或尾逗号。
-
-## 按任务选择改动
-
-- **首次接入**。只创建缺失的目录和文件。复制标准 Schema，按数据样例组织已确认的游戏基础值。样例数值仅供示范，已有表不要整份覆盖。核对游戏加载器实际读取 `res://data/monsters.json` 并按映射使用数值。
-- **调整数值**。按怪物 ID 和字段定位，只改数据中的目标数字，保留其余数值、键顺序和头像。不要把本机草稿、F3 调试覆盖或滑条范围写进基础值。例如将遗迹石像鬼移速调为 95，改 `monsters.warden.speed` 为 `95`，游戏键是 `warden_speed`。
-- **调整头像**。只改下面指定位置的 `x-icon`。
-- **新增表、怪物或字段**。Balance v1 仅识别这张固定表。先说明所需的编辑器结构、导出和游戏加载器变更，不能只扩展项目 JSON 就当作已兼容。升级技能不改变数据版本。
-
-## 数据和字段
-
-顶层只含数字 `schema_version: 1` 和对象 `monsters`。后者按稳定 ID 索引，共 5 行、33 个必填数值。每行只写下表列出的字段，不补空值。新表按样例顺序、两空格缩进、文件末尾换行。
-
-| ID | 字段 |
+| 相对路径 | 职责 |
 | --- | --- |
-| `slime` 史莱姆 | health, damage, cooldown, hop_interval, hop_distance, hop_charge, hop_air, hop_height |
-| `warden` 遗迹石像鬼 | health, damage, cooldown, speed, walk_rate |
-| `crab` 宝箱寄居蟹 | health, damage, cooldown, speed, walk_rate |
-| `mushroom` 蘑菇怪 | health, damage, cooldown, range, hold, speed, hop_interval, hop_distance, hop_charge, hop_air, hop_height |
-| `slime_king` 史莱姆国王 | health, damage, range, radius |
+| `data/<table>.json` | 游戏读取的基础数据。存放表结构版本、稳定的行 ID 和实际字段值。 |
+| `tools/tables/schemas/<table>.schema.json` | 描述同名表的结构、字段类型、必填项、约束、显示信息和游戏键映射。 |
 
-字段定义位于 `properties.monsters.properties.<id>.properties.<字段>`。用 `title`、`x-group`、`x-unit` 确认含义和单位，用 `x-game-key` 查游戏键，别拼接前缀或把游戏键直接写作数据字段。史莱姆的跳跃键是 `hop_*`，国王用 `king_*`。蘑菇怪的 `speed` 表示子弹速度，国王的 `range` 表示单跳距离。
+`<table>` 代表同一个表标识。先按文件名配对，核对 Schema 顶层 `properties` 和加载器使用的集合键。项目中有多张表时，按读取路径和映射确定目标，不凭相同的字段名批量修改。某张表的行、字段、单位、默认值和校验规则只适用于该表。
 
-逐项检查，普通 JSON Schema 校验器可能跳过自定义规则。
+使用 UTF-8 无 BOM 的标准 JSON，避免重复键、注释和尾逗号。使用项目内真实目录和普通文件，遵守客户端的单文件大小限制（当前为 1 MiB）。
 
-1. 所有值是有限 JSON 数字，避免字符串、指数写法和转换为 JavaScript Number 再写回时会丢失有效数字的值。
-2. `type: integer`、`multipleOf: 1` 仅用于史莱姆和蘑菇怪的 `hop_distance`、`hop_height`。其余为 `number`、`multipleOf: 0.01`，最多两位小数，包括国王的 `range`。
-3. `x-sign: nonnegative` 允许 0，适用于全部 `damage`、石像鬼和寄居蟹的 `speed`、两处 `hop_height` 和蘑菇怪的 `hold`。其余 `positive` 必须大于 0。
-4. 蘑菇怪必须满足 `hold <= range`。例如吐弹距离 250 时，停步距离 250 合法，251 非法。若要求的修改会违反约束，说明冲突，不擅自联动调整其他值。
+## 组织数据和 Schema
 
-## Schema 和头像
-
-去掉各行可选的 `x-icon` 后，解析结果须与标准 Schema 一致，包括标题、单位、分组和 `required` 数组顺序。不能通过改 Schema 放宽限制。Balance 也识别完整的旧版固定上下限结构，仍按现行符号和精度规则校验。遇到旧版时保留原结构，按随附标准核对数值，不混用两版规则。
-
-在 `properties.monsters.properties.<id>` 内与 `title` 同级放置以下成员，路径与裁剪范围换成项目实际资源。
+新建按 ID 索引的数值表时，可按以下结构组织。尖括号表示待替换的标识，版本和数值仅为示意。已有表遵循该表约定。
 
 ```json
 {
-  "x-icon": {
-    "source": "res://assets/sprites/enemies/rift_warden.png",
-    "region": [0, 0, 32, 32]
+  "schema_version": 1,
+  "<table>": {
+    "<row_id>": {
+      "<field>": 1
+    }
   }
 }
 ```
 
-使用项目内的 PNG 普通文件，路径用正斜杠，禁止链接和上级目录。文件至多 1 MiB，单边至多 8192 像素，总像素至多 4194304。`region` 为源图像素整数 [左, 上, 宽, 高]，起点非负，宽高为正且不得越界，省略时取整图。加载失败会回退到内置图标。
+- `schema_version` 标识该表的数据格式。在 Schema 的 `properties.schema_version.const` 和游戏加载器中保持一致。普通调值和 Skill 更新不改变它。
+- 使用稳定的行 ID 和字段键，显示名称放在 Schema 的 `title`。不要把本机草稿、调试覆盖值和编辑器显示信息写入基础数据。
+- 按 JSON Schema Draft-07 描述对象层次。根、集合和行分别声明 `type`、`properties`、`required` 和额外键策略。固定结构用 `additionalProperties: false` 拒绝未声明键。每层的 `required` 只列该层必填的键。
+- 对逐行声明的表，数据路径 `<table>.<row_id>.<field>` 对应 Schema 路径 `properties.<table>.properties.<row_id>.properties.<field>`。按目标行读取定义，同名字段在不同行可能有不同含义。
 
-## 修改后核对
+下面是与上面数据配套的最小 Schema。替换占位符时同步修改 `properties` 和 `required`，并按实际需要补充约束与映射。
 
-重新解析两份 JSON，核对键集合、字段规则、关联约束与实际差异。涉及游戏读取时运行项目已有校验，确认基础值生效，关闭调试覆盖后可恢复基础值。若 Balance 已打开，提醒先保留未导出的编辑再重新载入，外部改动会阻止旧会话导出。报告改动字段、前后值及实际验证范围。
+```json
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "<table>"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "<table>": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["<row_id>"],
+      "properties": {
+        "<row_id>": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["<field>"],
+          "properties": {
+            "<field>": { "type": "number" }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+## 读懂字段定义
+
+| Schema 属性 | 修改时如何使用 |
+| --- | --- |
+| `type`、`multipleOf` | 按声明写入正确的 JSON 类型。数值须有限且能无损读写。`integer` 要求整数，`multipleOf` 指定步长，例如 0.05 要求是 0.05 的整数倍。 |
+| `minimum`、`maximum` 等 | 按该表生效的约束检查边界，注意是否包含端点。不要用调试滑条范围推断数据范围。 |
+| `x-sign` | 声明为 `positive` 时必须大于 0，`nonnegative` 时允许 0。未声明时按该表其他规则判断。 |
+| `title`、`x-group`、`x-unit` | 核对显示名、编辑分组和计量单位，先换算到目标单位再写入。 |
+| `x-game-key` | 显式映射到游戏端使用的键。按映射追踪读取位置，数据文件仍使用原字段键。 |
+| `x-icon` | 对支持行图标的表，放在行定义中，与 `title` 同级。`source` 指向项目内的 `res://` PNG，可选 `region` 为源图像素整数 [左, 上, 宽, 高]，裁剪范围必须在图内。 |
+
+扩展属性按表选用。通用 JSON Schema 校验器可能忽略 `x-*`，跨字段关系、跨表引用和旧版兼容行为还要核对游戏加载器、项目校验脚本及测试。
+
+## 按改动范围执行
+
+1. **只调值**。确认表、行 ID、字段、单位和允许范围，只改目标数据。保留未涉及的键、顺序和格式。如果目标值与关联约束冲突，指出冲突字段和可行范围，避免擅自放宽 Schema 或改动其他值。
+2. **改显示信息**。只调整该表允许自定义的 Schema 属性。部分客户端会严格比对内置结构，标题、分组及数组顺序也可能影响兼容性。
+3. **新建表或调整结构**。同时核对数据、Schema、加载器、默认值、引用和测试。改名或删除前查找旧键的消费者。需要变更格式版本时给出旧数据迁移方式。新表按上述路径配对，缺失的定义以已确认的业务需求为依据，避免复制其他表的业务规则。
+4. **验证**。重新解析两份 JSON，按目标 Schema 校验数据，再运行项目已有的业务校验和加载测试。检查实际差异，确认游戏读到预期值且没有回退到默认值。报告涉及的表、字段路径、前后值和未验证项。
+
+文件配对只说明组织方式。Balance 客户端按已接入的表结构读取和导出。新表或新结构还需确认目标客户端支持，未实际验证时单独说明。若编辑器已打开，外部改动后需保留未导出的编辑并重新载入。

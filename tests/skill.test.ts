@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import Ajv from 'ajv'
 import { appendFile, copyFile, cp, mkdir, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
@@ -16,8 +18,8 @@ function run(root: string, expected: number, check = false, installer = resolve(
   return result.stdout + result.stderr
 }
 
-test('检查不落盘，安装后模板可独立接入 Balance，同版本保持原文件', async t => {
-  const { home, projects, project } = await fixture(t)
+test('检查不落盘，只安装通用说明与记录，同版本保持原文件', async t => {
+  const { home } = await fixture(t)
   const root = join(home, '游戏 项目')
   await mkdir(root)
   await writeFile(join(root, 'project.godot'), '')
@@ -30,11 +32,45 @@ test('检查不落盘，安装后模板可独立接入 Balance，同版本保持
   run(root, 0, true)
   run(root, 0)
   assert.equal((await stat(dir)).ino, before.ino)
-  await mkdir(join(root, 'data'))
-  await mkdir(join(root, 'tools/tables/schemas'), { recursive: true })
-  await copyFile(join(dir, 'assets/monsters.json'), join(root, 'data/monsters.json'))
-  await copyFile(join(dir, 'assets/monsters.schema.json'), join(root, 'tools/tables/schemas/monsters.schema.json'))
-  assert.deepEqual((await projects.select(root)).data, project.data)
+  assert.deepEqual((await readdir(dir)).sort(), ['.balance-install.json', 'SKILL.md'])
+  const guide = await readFile(join(dir, 'SKILL.md'), 'utf8')
+  assert.doesNotMatch(guide, /monsters|怪物|assets\//)
+  const examples = [...guide.matchAll(/```json\s+([\s\S]*?)```/g)].map(match => match[1])
+  for (const table of ['items', 'levels']) {
+    const [data, schema] = examples.map(example => JSON.parse(example.replaceAll('<table>', table)
+      .replaceAll('<row_id>', 'first').replaceAll('<field>', 'value')))
+    const validate = new Ajv().compile(schema)
+    const invalid = { ...data, [table]: { first: { value: '1' } } }
+    assert.ok(validate(data))
+    assert.equal(validate(invalid), false)
+  }
+})
+
+test('升级 1.0.0 时只移除旧技能自带的模板，保留项目数据并保护修改过的模板', async t => {
+  const { project, file } = await fixture(t)
+  const root = project.directory
+  const dir = join(root, target)
+  const original = await readFile(file, 'utf8')
+  const legacy = [
+    ['SKILL.md', '---\nmetadata:\n  version: "1.0.0"\n---\n'],
+    ['assets/monsters.json', '{}'],
+    ['assets/monsters.schema.json', '{}'],
+  ]
+  await mkdir(join(dir, 'assets'), { recursive: true })
+  for (const [key, value] of legacy) await writeFile(join(dir, key), value)
+  const hash = createHash('sha256').update(JSON.stringify(legacy)).digest('hex')
+  await writeFile(join(dir, '.balance-install.json'), JSON.stringify({ version: '1.0.0', hash }))
+  run(root, 1, true)
+  const asset = join(dir, 'assets/monsters.json')
+  await appendFile(asset, ' ')
+  assert.match(run(root, 2), /本地改动/)
+  assert.equal(await readFile(asset, 'utf8'), '{} ')
+  await writeFile(asset, '{}')
+  run(root, 0)
+  assert.deepEqual((await readdir(dir)).sort(), ['.balance-install.json', 'SKILL.md'])
+  assert.equal(await readFile(join(dir, 'SKILL.md'), 'utf8'), await readFile(source, 'utf8'))
+  assert.equal(await readFile(file, 'utf8'), original)
+  run(root, 0, true)
 })
 
 test('按数值比较版本，拒绝降级和未升版的内容变化，保护本地修改', async t => {
@@ -45,7 +81,6 @@ test('按数值比较版本，拒绝降级和未升版的内容变化，保护�
   await copyFile(script, installer)
   await copyFile('scripts/skill.mjs', join(home, 'scripts/skill.mjs'))
   await cp('skills/balance-config', join(home, 'skills/balance-config'), { recursive: true })
-  await cp('sample', join(home, 'sample'), { recursive: true })
   const template = await readFile(source, 'utf8')
   const version = (v: string) => writeFile(join(home, source), template.replace(/version: "[\d.]+"/, `version: "${v}"`))
   const installed = join(root, target, 'SKILL.md')

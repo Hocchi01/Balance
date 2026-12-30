@@ -35,7 +35,9 @@
 npm run skill:install -- "/path/to/game"
 ```
 
-首次运行会创建 `.agents/skills/balance-config/`，其中包含独立的配置规则、标准 Schema、完整数据样例和安装记录 `.balance-install.json`。脚本只管理该技能，不改游戏数据。可在游戏项目中用 `$balance-config` 指定技能，例如「用 $balance-config 检查怪物表并把遗迹石像鬼的移速改为 95」。
+首次运行会创建 `.agents/skills/balance-config/`，包含通用配置说明 `SKILL.md` 和安装记录 `.balance-install.json`。可在游戏项目中使用「用 $balance-config 检查这张表的数据与 Schema 是否一致」。技能会按表名配对 `data/<table>.json` 和 `tools/tables/schemas/<table>.schema.json`，具体规则取自游戏项目。客户端可编辑的表仍取决于当前版本已接入的结构。
+
+从 1.0.0 升级时，安装器会核对旧版技能附带的样例文件，确认未修改后随旧版一起移除。安装和升级均不修改游戏数据或项目 Schema。
 
 更新本地 Balance 仓库后，重跑同一命令即可升级。版本和内容相同会跳过。脚本拒绝降级、覆盖同名非托管目录或覆盖本地修改。遇到冲突时先检查差异，保留需要的内容，再将旧技能移到扫描目录外并重新安装。
 
@@ -45,7 +47,7 @@ npm run skill:install -- "/path/to/game"
 npm run skill:install -- --check "/path/to/game"
 ```
 
-维护时在 [SKILL.md](skills/balance-config/SKILL.md) 的 `metadata.version` 递增三段式版本号，依次为主版本、次版本、修订号。规则或 `sample/` 下的怪物数据、Schema 模板变化时一起升版，运行 `npm test`。技能版本独立于客户端版本和数据的 `schema_version`。
+维护通用规则时，在 [SKILL.md](skills/balance-config/SKILL.md) 的 `metadata.version` 递增三段式版本号（主版本、次版本、修订号），运行 `npm test`。技能版本独立于客户端版本和数据的 `schema_version`。单表内容或独立样例变化无需更新技能。
 
 ## 试用独立样例
 
