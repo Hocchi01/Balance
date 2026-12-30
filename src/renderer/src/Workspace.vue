@@ -118,7 +118,7 @@ function confirm() {
     const api = window.balance
     const session = project.value.session
     if (action === 'export') {
-      load(await api.exportTable(session, sheet.value.patches), '已导出并回读核对')
+      load({ ...await api.exportTable(session, sheet.value.patches), icons: project.value.icons }, '已导出并回读核对')
     } else {
       const result = await (action === 'reload' ? api.reloadProject(session)
         : action === 'sample' ? api.openSample() : api.selectProject())
@@ -193,7 +193,7 @@ onBeforeUnmount(() => {
         </form>
         <span class="spacer"></span><span class="muted counter">已选 {{ count }} 格 · 可编辑 {{ selected.length }}</span>
       </div>
-      <Grid ref="grid" :group="group" :sheet="sheet" :errors="errors" @select="select" @edited="edited" @message="fail" />
+      <Grid ref="grid" :icons="project.icons" :group="group" :sheet="sheet" :errors="errors" @select="select" @edited="edited" @message="fail" />
       <div class="hints"><ChevronsUpDown />方向键移动　Shift 扩选　双击或 Enter 编辑　⌘ / Ctrl + C、V 复制粘贴</div>
       <div v-if="failure || note" class="notice" :role="failure ? 'alert' : 'status'">
         <CircleAlert v-if="failure" /><Check v-else />{{ failure || note }}

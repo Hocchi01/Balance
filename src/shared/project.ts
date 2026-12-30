@@ -1,6 +1,13 @@
 import type { GameData, Patch } from './table'
 
+export interface ProjectIcon {
+  src: string
+  region: [number, number, number, number]
+}
+export type ProjectIcons = Record<string, ProjectIcon>
+
 export interface Project {
+  icons?: ProjectIcons
   directory: string
   session: string
   data: GameData

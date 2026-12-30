@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import type { BalanceApi } from '../src/shared/project'
 
 // Exercise the built preload and main handlers. Only native Electron surfaces are replaced.
-export async function bridge(home: string) {
+export async function bridge(home: string, chooseDirectory = () => home) {
   const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
   let api!: BalanceApi
   const frame = {}
@@ -23,7 +23,7 @@ export async function bridge(home: string) {
       getPath: () => home, getAppPath: () => process.cwd(),
     },
     BrowserWindow: WindowStub,
-    dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [home] }) },
+    dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [chooseDirectory()] }) },
     ipcMain: { handle: handlers.set.bind(handlers) },
     ipcRenderer: {
       invoke: async (channel: string, ...args: unknown[]) =>

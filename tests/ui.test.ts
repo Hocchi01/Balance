@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { appendFile, readFile } from 'node:fs/promises'
+import { appendFile, cp, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 import { bridge } from './bridge'
-import { fixture } from './fixture'
+import { fixture, png, setIcons } from './fixture'
 
 test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
-  const { home, file } = await fixture(t)
-  const api = await bridge(home)
+  const { home, file, project } = await fixture(t)
+  let selectedDirectory = home
+  const api = await bridge(home, () => selectedDirectory)
   const source = await readFile(file, 'utf8')
   const browser = await chromium.launch({
     executablePath: process.env.BALANCE_CHROMIUM, headless: true,
@@ -43,6 +44,58 @@ test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
   await button('打开独立样例').click()
   await cell(1, 0).waitFor()
   await page.screenshot({ path: '.local/grid.png' })
+  assert.equal(await page.locator('.identity svg').count(), 5)
+  selectedDirectory = resolve(home, 'icons')
+  await cp(project.directory, selectedDirectory, { recursive: true })
+  await writeFile(resolve(selectedDirectory, 'sheet.png'), png)
+  await writeFile(resolve(selectedDirectory, 'corrupt.png'), png.subarray(0, 33))
+  await setIcons(selectedDirectory, {
+    slime: { source: 'res://sheet.png' },
+    warden: { source: 'res://sheet.png', region: [2, 0, 2, 2] },
+    mushroom: { source: 'res://missing.png' },
+    crab: { source: 'res://corrupt.png' },
+  })
+  await button('切换项目').click()
+  await page.locator('.identity canvas').nth(1).waitFor()
+  const pixels = () => page.locator('.identity canvas').evaluateAll(nodes =>
+    nodes.map(node => {
+      const ctx = (node as HTMLCanvasElement).getContext('2d')!
+      const line = ctx.getImageData(0, 16, 32, 1).data
+      return [4, 28].map(x => [...line.slice(4 * x, 4 * x + 4)])
+    }))
+  const red = [255, 0, 0, 255], green = [0, 255, 0, 255]
+  assert.deepEqual(await pixels(), [[red, green], [green, green]])
+  assert.equal(await page.locator('.identity svg').count(), 3)
+  const firstPortrait = await page.locator('.identity canvas').first().elementHandle()
+  await tab('移动')
+  assert.equal(await firstPortrait.evaluate(node => node.isConnected), true)
+  await cell(1, 0).click()
+  await page.getByText(/非负数（≥ 0）/).waitFor()
+  await input('321')
+  await tab('基础属性')
+  await cell(1, 0).click()
+  await page.getByText(/正数（> 0）/).waitFor()
+  await input('0')
+  assert.equal(await button('导出').isDisabled(), true)
+  await input('5000')
+  await press('ArrowRight')
+  await input('0')
+  await press('ArrowRight')
+  await input('0.01')
+  await button('导出').click()
+  await button('确认导出').click()
+  await page.getByText('已导出并回读核对').waitFor()
+  assert.equal(await firstPortrait.evaluate(node => node.isConnected), true)
+  assert.deepEqual(JSON.parse(await readFile(resolve(selectedDirectory, 'data/monsters.json'), 'utf8')).monsters.warden,
+    { health: 5000, damage: 0, speed: 321, cooldown: 0.01, walk_rate: 1 })
+  await setIcons(selectedDirectory, { warden: { source: 'res://sheet.png', region: [0, 0, 2, 2] } })
+  await button('重新载入').click()
+  await page.locator('.identity svg').nth(3).waitFor()
+  await page.locator('.identity canvas').waitFor()
+  assert.deepEqual(await pixels(), [[red, red]])
+  await button('独立样例').click()
+  await page.locator('.identity svg').nth(4).waitFor()
+  assert.equal(await page.locator('.identity canvas').count(), 0)
   await cell(1, 0).click()
   await input('80')
   await press('ArrowRight')
@@ -125,7 +178,13 @@ test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
   await page.screenshot({ path: '.local/compact.png' })
   await tab('跳砸')
   await cell(4, 1).click()
-  await input('50')
+  const longNumber = '100000000000000000000'
+  await input(longNumber)
+  assert.ok((await cell(4, 1).getAttribute('title'))?.includes(longNumber))
+  await tab('字段说明')
+  const current = page.locator('.info .accent')
+  assert.equal(await current.innerText(), longNumber)
+  assert.equal(await current.evaluate(el => el.scrollWidth <= el.clientWidth), true)
   await tab('修改记录')
   await page.getByText('跳跃高度', { exact: true }).click()
   assert.equal(await cell(3, 4).innerText(), '12.5')
@@ -136,6 +195,9 @@ test('生产渲染层与真实项目服务 · 无窗口验收', async t => {
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), target)
   await button('恢复原值').click()
   await button('导出').click()
+  const preview = page.locator('.diff strong')
+  assert.equal(await preview.innerText(), longNumber)
+  assert.equal(await preview.evaluate(el => el.scrollWidth <= el.clientWidth), true)
   await appendFile(file, ' ')
   await button('确认导出').click()
   await page.getByRole('alert').filter({ hasText: '外部修改' }).waitFor()

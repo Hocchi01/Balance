@@ -41,8 +41,7 @@
             "health": {
               "title": "生命值",
               "type": "number",
-              "minimum": 1,
-              "maximum": 2000,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "点",
               "x-group": "基础属性",
@@ -51,8 +50,7 @@
             "damage": {
               "title": "攻击力",
               "type": "number",
-              "minimum": 0,
-              "maximum": 100,
+              "x-sign": "nonnegative",
               "multipleOf": 0.01,
               "x-unit": "点",
               "x-group": "基础属性",
@@ -61,8 +59,7 @@
             "cooldown": {
               "title": "攻击间隔",
               "type": "number",
-              "minimum": 0.1,
-              "maximum": 5,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "战斗秒",
               "x-group": "基础属性",
@@ -71,8 +68,7 @@
             "hop_interval": {
               "title": "跳跃间隔",
               "type": "number",
-              "minimum": 0.1,
-              "maximum": 2,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "战斗秒",
               "x-group": "跳跃",
@@ -81,8 +77,7 @@
             "hop_distance": {
               "title": "单跳距离",
               "type": "integer",
-              "minimum": 8,
-              "maximum": 160,
+              "x-sign": "positive",
               "multipleOf": 1,
               "x-unit": "场地像素",
               "x-group": "跳跃",
@@ -91,8 +86,7 @@
             "hop_charge": {
               "title": "蓄力时长",
               "type": "number",
-              "minimum": 0.05,
-              "maximum": 1,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "战斗秒",
               "x-group": "跳跃",
@@ -101,8 +95,7 @@
             "hop_air": {
               "title": "腾空时长",
               "type": "number",
-              "minimum": 0.08,
-              "maximum": 1,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "战斗秒",
               "x-group": "跳跃",
@@ -111,8 +104,7 @@
             "hop_height": {
               "title": "跳跃高度",
               "type": "integer",
-              "minimum": 0,
-              "maximum": 32,
+              "x-sign": "nonnegative",
               "multipleOf": 1,
               "x-unit": "场地像素",
               "x-group": "跳跃",
@@ -135,8 +127,7 @@
             "health": {
               "title": "生命值",
               "type": "number",
-              "minimum": 1,
-              "maximum": 2000,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "点",
               "x-group": "基础属性",
@@ -145,8 +136,7 @@
             "damage": {
               "title": "攻击力",
               "type": "number",
-              "minimum": 0,
-              "maximum": 100,
+              "x-sign": "nonnegative",
               "multipleOf": 0.01,
               "x-unit": "点",
               "x-group": "基础属性",
@@ -155,8 +145,7 @@
             "cooldown": {
               "title": "攻击间隔",
               "type": "number",
-              "minimum": 0.1,
-              "maximum": 5,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "战斗秒",
               "x-group": "基础属性",
@@ -165,8 +154,7 @@
             "speed": {
               "title": "移动速度",
               "type": "number",
-              "minimum": 0,
-              "maximum": 320,
+              "x-sign": "nonnegative",
               "multipleOf": 0.01,
               "x-unit": "像素/秒",
               "x-group": "移动",
@@ -175,8 +163,7 @@
             "walk_rate": {
               "title": "行走动画倍速",
               "type": "number",
-              "minimum": 0.1,
-              "maximum": 4,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "×",
               "x-group": "移动",
@@ -199,8 +186,7 @@
             "health": {
               "title": "生命值",
               "type": "number",
-              "minimum": 1,
-              "maximum": 2000,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "点",
               "x-group": "基础属性",
@@ -209,8 +195,7 @@
             "damage": {
               "title": "攻击力",
               "type": "number",
-              "minimum": 0,
-              "maximum": 100,
+              "x-sign": "nonnegative",
               "multipleOf": 0.01,
               "x-unit": "点",
               "x-group": "基础属性",
@@ -219,8 +204,7 @@
             "cooldown": {
               "title": "攻击间隔",
               "type": "number",
-              "minimum": 0.1,
-              "maximum": 5,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "战斗秒",
               "x-group": "基础属性",
@@ -229,8 +213,7 @@
             "speed": {
               "title": "巡逻速度",
               "type": "number",
-              "minimum": 0,
-              "maximum": 320,
+              "x-sign": "nonnegative",
               "multipleOf": 0.01,
               "x-unit": "像素/秒",
               "x-group": "移动",
@@ -239,8 +222,7 @@
             "walk_rate": {
               "title": "行走动画倍速",
               "type": "number",
-              "minimum": 0.1,
-              "maximum": 4,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "×",
               "x-group": "移动",
@@ -269,8 +251,7 @@
             "health": {
               "title": "生命值",
               "type": "number",
-              "minimum": 1,
-              "maximum": 2000,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "点",
               "x-group": "基础属性",
@@ -279,8 +260,7 @@
             "damage": {
               "title": "攻击力",
               "type": "number",
-              "minimum": 0,
-              "maximum": 100,
+              "x-sign": "nonnegative",
               "multipleOf": 0.01,
               "x-unit": "点",
               "x-group": "基础属性",
@@ -289,8 +269,7 @@
             "cooldown": {
               "title": "攻击间隔",
               "type": "number",
-              "minimum": 0.1,
-              "maximum": 5,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "战斗秒",
               "x-group": "基础属性",
@@ -299,8 +278,7 @@
             "range": {
               "title": "吐弹距离",
               "type": "number",
-              "minimum": 1,
-              "maximum": 600,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "场地像素",
               "x-group": "吐弹",
@@ -309,8 +287,7 @@
             "hold": {
               "title": "停步距离",
               "type": "number",
-              "minimum": 0,
-              "maximum": 600,
+              "x-sign": "nonnegative",
               "multipleOf": 0.01,
               "x-unit": "场地像素",
               "x-group": "吐弹",
@@ -319,8 +296,7 @@
             "speed": {
               "title": "子弹速度",
               "type": "number",
-              "minimum": 1,
-              "maximum": 640,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "像素/秒",
               "x-group": "吐弹",
@@ -329,8 +305,7 @@
             "hop_interval": {
               "title": "跳跃间隔",
               "type": "number",
-              "minimum": 0.1,
-              "maximum": 2,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "战斗秒",
               "x-group": "跳跃",
@@ -339,8 +314,7 @@
             "hop_distance": {
               "title": "单跳距离",
               "type": "integer",
-              "minimum": 8,
-              "maximum": 160,
+              "x-sign": "positive",
               "multipleOf": 1,
               "x-unit": "场地像素",
               "x-group": "跳跃",
@@ -349,8 +323,7 @@
             "hop_charge": {
               "title": "蓄力时长",
               "type": "number",
-              "minimum": 0.05,
-              "maximum": 1,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "战斗秒",
               "x-group": "跳跃",
@@ -359,8 +332,7 @@
             "hop_air": {
               "title": "腾空时长",
               "type": "number",
-              "minimum": 0.08,
-              "maximum": 1,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "战斗秒",
               "x-group": "跳跃",
@@ -369,8 +341,7 @@
             "hop_height": {
               "title": "跳跃高度",
               "type": "integer",
-              "minimum": 0,
-              "maximum": 32,
+              "x-sign": "nonnegative",
               "multipleOf": 1,
               "x-unit": "场地像素",
               "x-group": "跳跃",
@@ -392,8 +363,7 @@
             "health": {
               "title": "生命值",
               "type": "number",
-              "minimum": 1,
-              "maximum": 2000,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "点",
               "x-group": "基础属性",
@@ -402,8 +372,7 @@
             "damage": {
               "title": "攻击力",
               "type": "number",
-              "minimum": 0,
-              "maximum": 100,
+              "x-sign": "nonnegative",
               "multipleOf": 0.01,
               "x-unit": "点",
               "x-group": "基础属性",
@@ -412,8 +381,7 @@
             "range": {
               "title": "单跳距离",
               "type": "number",
-              "minimum": 8,
-              "maximum": 480,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "场地像素",
               "x-group": "跳砸",
@@ -422,8 +390,7 @@
             "radius": {
               "title": "落地伤害半径",
               "type": "number",
-              "minimum": 4,
-              "maximum": 160,
+              "x-sign": "positive",
               "multipleOf": 0.01,
               "x-unit": "场地像素",
               "x-group": "跳砸",

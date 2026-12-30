@@ -2,24 +2,53 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, realpath, rename, rm } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { isDeepStrictEqual } from 'node:util'
 import Ajv from 'ajv'
 import schema from '../../sample/tools/tables/schemas/monsters.schema.json'
-import { checkPatches, Sheet, type GameData } from '../shared/table'
+import { checkPatches, Sheet, validPrecision, validSign, type GameData } from '../shared/table'
 import type { Project } from '../shared/project'
+import { loadIcons } from './icons'
+import { previousRules, splitSchema } from './schema'
 
 const marker = 'project.godot'
 const definition = 'tools/tables/schemas/monsters.schema.json'
 const table = 'data/monsters.json'
+// Exclude optional display metadata from draft fingerprints.
+const baseRules = JSON.stringify(schema, null, 2) + '\n'
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const missing = (err: unknown) => (err as NodeJS.ErrnoException)?.code === 'ENOENT'
 
 // Compile only the bundled v1 schema. Project JSON is never executable input to Ajv.
-const ajv = new Ajv({ multipleOfPrecision: 9, ownProperties: true })
+const ajv = new Ajv({ ownProperties: true })
+ajv.addKeyword({ keyword: 'x-sign', type: 'number', schemaType: 'string', validate: validSign })
+// Division by 0.01 is lossy for large JSON numbers. These are the only two
+// steps supported by our fixed schema. Check their decimal form directly.
+ajv.removeKeyword('multipleOf').addKeyword({
+  keyword: 'multipleOf', type: 'number', schemaType: 'number',
+  validate: (step: number, n: number) => validPrecision(step, String(n)),
+})
 for (const keyword of ['x-unit', 'x-group', 'x-game-key']) ajv.addKeyword(keyword)
 const validate = ajv.compile<GameData>(schema)
+
+// JSON.parse may round a long literal before Ajv sees it. Compare decimal
+// digits and scale, allowing equivalent spellings such as 1.00 and 1e0.
+function decimalParts(text: string) {
+  const [mantissa, exponent = '0'] = text.toLowerCase().split('e')
+  const [whole, fraction = ''] = mantissa.split('.')
+  const digits = (whole + fraction).replace(/^-?0*/, '')
+  if (!digits) return '0'
+  let end = digits.length
+  while (digits[end - 1] === '0') end--
+  return digits.slice(0, end) + 'e' + (Number(exponent) - fraction.length + digits.length - end)
+}
+
 function parseTable(raw: string) {
-  const data: unknown = JSON.parse(raw)
+  const data: unknown = JSON.parse(raw, (key, value, context?: { source?: string }) => {
+    const source = context?.source
+    if (typeof value === 'number' && source && source !== String(value)
+      && decimalParts(source) !== decimalParts(String(value)))
+      throw Error(`怪物表字段 ${key} 无法精确读取，请减少有效位数`)
+    return value
+  })
   if (!validate(data)) {
     const error = validate.errors![0]
     const field = error.params.missingProperty ?? error.params.additionalProperty ?? ''
@@ -36,7 +65,7 @@ async function rootOf(directory: string) {
   return realpath(path)
 }
 
-// Names come exclusively from the main process. Recheck ancestors before each operation.
+// Recheck ancestors for every access, including project-supplied icon paths.
 async function target(root: string, name: string) {
   const file = join(root, name)
   if (relative(root, file).split(sep)[0] === '..') throw Error('路径超出项目')
@@ -50,7 +79,7 @@ async function target(root: string, name: string) {
   return file
 }
 
-async function read(root: string, name: string) {
+async function readBytes(root: string, name: string) {
   const file = await target(root, name)
   const info = await lstat(file)
   if (!info.isFile() || info.nlink !== 1) throw Error(`${name} 必须为普通文件，禁止链接`)
@@ -59,19 +88,25 @@ async function read(root: string, name: string) {
     const actual = await handle.stat()
     if (actual.ino !== info.ino || actual.dev !== info.dev || actual.size > 1024 * 1024)
       throw Error(`${name} 已改变或超过 1 MiB`)
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await handle.readFile())
+    return await handle.readFile()
   } finally { await handle.close() }
+}
+
+async function read(root: string, name: string) {
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await readBytes(root, name))
 }
 
 async function snapshot(root: string) {
   try {
     const godot = await read(root, marker)
     const rules = await read(root, definition)
-    if (!isDeepStrictEqual(JSON.parse(rules), schema))
-      throw Error('怪物结构与 Balance v1 不兼容，请对照独立样例的 monsters.schema.json')
+    const icons = splitSchema(rules)
     const raw = await read(root, table)
     const revision = hash(JSON.stringify([godot, rules, raw]))
-    return { data: parseTable(raw), revision }
+    const draftRevision = rules === baseRules ? revision : hash(JSON.stringify([godot, baseRules, raw]))
+    const matchesDraft = (saved: unknown) => saved === draftRevision || saved === revision
+      || saved === hash(JSON.stringify([godot, previousRules, raw]))
+    return { data: parseTable(raw), revision, draftRevision, icons, matchesDraft }
   } catch (err) {
     if (missing(err)) {
       if ((err as NodeJS.ErrnoException).path === join(root, marker)) throw Error('请选择包含 project.godot 的项目根目录')
@@ -120,7 +155,7 @@ async function draftRoot(home: string) {
   return rootOf(directory)
 }
 
-type Session = { directory: string; session: string; revision: string; data: GameData }
+type Session = { directory: string; session: string; revision: string; draftRevision: string; data: GameData }
 
 export class Projects {
   private active?: Session
@@ -155,17 +190,18 @@ export class Projects {
 
   async select(directory: string): Promise<Project> {
     const root = await rootOf(directory)
-    const { data, revision } = await snapshot(root)
+    const { data, revision, draftRevision, icons, matchesDraft } = await snapshot(root)
     const result: Project = { directory: root, session: randomUUID(), data }
+    if (icons.size) result.icons = await loadIcons(icons, name => readBytes(root, name))
     try {
       const draft = JSON.parse(await read(await rootOf(join(this.home, 'drafts')), hash(root) + '.json'))
       checkPatches(draft.patches)
-      if (draft.revision === revision) result.draft = draft.patches
+      if (matchesDraft(draft.revision)) result.draft = draft.patches
       else result.notice = '源文件已变化，旧草稿未自动载入。再次保存将替换旧草稿。'
     } catch (err) {
       if (!missing(err)) result.notice = '本机草稿无法读取，已打开源文件。'
     }
-    this.active = { directory: root, session: result.session, data, revision }
+    this.active = { directory: root, session: result.session, data, revision, draftRevision }
     return result
   }
 
@@ -176,11 +212,11 @@ export class Projects {
   reload(session: string) { return this.select(this.current(session).directory) }
 
   async save(session: string, patches: unknown) {
-    const { directory, revision } = this.current(session)
+    const { directory, draftRevision } = this.current(session)
     checkPatches(patches)
     const root = await draftRoot(this.home)
     const name = hash(directory) + '.json'
-    const content = JSON.stringify({ revision, patches: patches.map(({ key, value }) => ({ key, value })) })
+    const content = JSON.stringify({ revision: draftRevision, patches: patches.map(({ key, value }) => ({ key, value })) })
     await replace(root, name, content, async () => {
       this.current(session)
       try { await read(root, name) } catch (err) { if (!missing(err)) throw err }
@@ -209,7 +245,7 @@ export class Projects {
       const after = await snapshot(directory)
       if (new Sheet(after.data).serialize() !== output) throw Error()
       const next = { directory, session: randomUUID(), data: after.data }
-      this.active = { ...next, revision: after.revision }
+      this.active = { ...next, revision: after.revision, draftRevision: after.draftRevision }
       try {
         const root = await rootOf(join(this.home, 'drafts'))
         const name = hash(directory) + '.json'

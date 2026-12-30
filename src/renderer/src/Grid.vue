@@ -3,9 +3,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { FormatModule, ResizeTableModule, Tabulator, type ColumnDefinition } from 'tabulator-tables'
 import 'tabulator-tables/dist/css/tabulator.min.css'
 import { columnsFor, rows, type Group, type Field, type Sheet } from '../../shared/table'
+import type { ProjectIcons } from '../../shared/project'
 import { portrait } from './portraits'
 
-const props = defineProps<{ group: Group; sheet: Sheet; errors: Map<string, string> }>()
+const props = defineProps<{ group: Group; sheet: Sheet; errors: Map<string, string>; icons?: ProjectIcons }>()
 const emit = defineEmits<{
   select: [cells: Field[], active: Field | undefined, size: number]
   edited: []
@@ -23,10 +24,24 @@ let dragging = false
 let editor: HTMLInputElement | undefined
 let cancelEdit: (() => void) | undefined
 
+// The one fixed ID column reuses the same five static nodes across views.
+const portraits = new Map<string, HTMLElement>()
+function identity(id: string, name: string) {
+  if (!portraits.has(id)) portraits.set(id, portrait(id, name, props.icons?.[id]))
+  return portraits.get(id)!
+}
+watch(() => props.icons, () => {
+  portraits.clear()
+  if (!ready) return
+  for (const { id, name } of rows) {
+    table!.getRow(id).getCell('id').getElement().replaceChildren(identity(id, name))
+  }
+})
+
 function definitions(): ColumnDefinition[] {
   return [{
     field: 'id', title: '怪物名称 / ID', width: 160,
-    formatter: cell => portrait(cell.getValue(), cell.getRow().getData().name),
+    formatter: cell => identity(cell.getValue(), cell.getRow().getData().name),
   }, ...columns.value.map(({ label, column, unit, cells }): ColumnDefinition => ({
     field: column, title: `${label} <small>${unit}</small>`, minWidth: props.group === '跳跃' ? 88 : 128,
     headerHozAlign: 'right', hozAlign: 'right',
@@ -61,9 +76,9 @@ function paint() {
     cell.classList.toggle('invalid', !!f && props.errors.has(f.key))
     cell.setAttribute('aria-readonly', String(!f))
     cell.setAttribute('aria-selected', String(selected))
-    cell.title = f ? props.errors.get(f.key) ?? f.label : '此怪物不适用'
     const span = cell.querySelector('span')
     const value = f ? props.sheet.value(f) || '空值' : '—'
+    cell.title = f ? props.errors.get(f.key) ?? `${f.label} · ${value} ${f.unit}` : '此怪物不适用'
     if (span && span.textContent !== value) span.textContent = value
   }))
 }

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fs from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { previousRules } from '../src/main/schema'
 import { dirname, join, resolve } from 'node:path'
 import { Projects } from '../src/main/projects'
 import { Sheet, fields, groups, columnsFor, rows, issue, type GameData } from '../src/shared/table'
 import data from '../sample/data/monsters.json'
-import { fixture } from './fixture'
+import { fixture, png, setIcons } from './fixture'
 
 const sheet = () => new Sheet(data as GameData)
 const field = (key: string) => fields.find(f => f.key === key)!
@@ -30,11 +32,17 @@ test('五个视图恰好覆盖 33 个数值，键、类型、单位与只读位�
   assert.deepEqual(JSON.parse(sheet().serialize()), data)
 })
 
-test('每个字段的边界和格式，浮点输入不做隐式取整', () => {
+test('33 项仅区分正数和非负数，保留整数和两位小数规则', () => {
+  const zeroAllowed = new Set([
+    'slime_damage', 'hop_height', 'warden_damage', 'warden_speed', 'crab_damage', 'crab_speed',
+    'mushroom_damage', 'mushroom_hold', 'mushroom_hop_height', 'king_damage',
+  ])
   for (const f of fields) {
-    assert.equal(issue(f, String(f.min)), '')
-    assert.equal(issue(f, String(f.max)), '')
-    for (const invalid of ['', ' ', '2.345', '1e1', 'NaN', '-1', '.8', '1.', String(f.max + 1)]) {
+    assert.equal(f.sign, zeroAllowed.has(f.key) ? 'nonnegative' : 'positive', f.key)
+    assert.equal(issue(f, '0') === '', zeroAllowed.has(f.key), f.key)
+    assert.equal(issue(f, f.integer ? '1' : '0.01'), '')
+    assert.equal(issue(f, f.integer ? '999999' : '1234567890.12'), '')
+    for (const invalid of ['', ' ', '2.345', '1e1', 'NaN', '-1', '.8', '1.', '9007199254740993']) {
       assert.ok(issue(f, invalid), f.key)
     }
     if (f.integer) assert.ok(issue(f, '12.0'))
@@ -69,7 +77,7 @@ test('矩形粘贴为一次事务，非法、越界、只读、伪造 ID 不产�
   assert.equal(s.canRedo, false)
 })
 
-test('倍率按精度四舍五入，一次撤销，越界禁止导出', () => {
+test('倍率可超过旧上限，一次撤销，正数舍入为零时拦截导出', () => {
   const s = sheet()
   const selection = [field('warden_damage'), field('hop_distance'), field('hop_air')]
   s.multiply(selection, '1.1')
@@ -78,7 +86,11 @@ test('倍率按精度四舍五入，一次撤销，越界禁止导出', () => {
   assert.equal(s.changes.length, 0)
   assert.throws(() => s.multiply(selection, '0'))
   s.multiply(selection, '10')
-  assert.throws(() => s.serialize())
+  assert.deepEqual(selection.map(f => s.value(f)), ['200', '640', '2.4'])
+  assert.doesNotThrow(() => s.serialize())
+  s.multiply(selection, '0.0001')
+  assert.equal(s.value(field('warden_damage')), '0.02')
+  assert.throws(() => s.serialize(), /正数/)
 })
 
 test('石像鬼仅改三个目标，草稿重启恢复，导出顺序稳定、回读一致、清理草稿', async t => {
@@ -98,13 +110,13 @@ test('石像鬼仅改三个目标，草稿重启恢复，导出顺序稳定、�
   assert.equal(await fs.readFile(resolve('sample/data/monsters.json'), 'utf8'), original)
 })
 
-test('类型、必填、整数、精度、范围、非法关联都可存草稿，主进程拒绝导出', async t => {
+test('类型、必填、整数、精度、正负号、非法关联都可存草稿，主进程拒绝导出', async t => {
   const { projects, project, file } = await fixture(t)
   const original = await fs.readFile(file)
   let session = project.session
   for (const [key, value] of [
     ['mushroom_hold', '251'], ['mushroom_range', '143'], ['warden_damage', '文字'],
-    ['warden_damage', ''], ['hop_height', '10.0'], ['slime_cooldown', '0.099'], ['king_damage', '101'],
+    ['warden_damage', ''], ['hop_height', '10.0'], ['slime_cooldown', '0.099'], ['king_damage', '-1'], ['king_health', '0'], ['hop_distance', '0'],
   ]) {
     const patch = [{ key, value }]
     await projects.save(session, patch)
@@ -217,4 +229,136 @@ test('回读临时文件发现内容异常时保持原文件完整', async t => 
   await assert.rejects(projects.export(project.session, warden), /写入校验失败/)
   assert.deepEqual(await fs.readFile(file), original)
   assert.deepEqual(await fs.readdir(dirname(file)), ['monsters.json'])
+})
+
+test('新增头像可恢复旧草稿，导出不改 schema 或素材，仍拒绝数值约束变更', async t => {
+  const { projects, project } = await fixture(t)
+  const dir = project.directory
+  const file = join(dir, 'image.png')
+  await fs.writeFile(file, png)
+  await projects.save(project.session, warden)
+  const source = 'res://image.png'
+  const path = await setIcons(dir, { warden: { source, region: [2, 0, 2, 2] }, slime: { source } })
+  const raw = await fs.readFile(path, 'utf8')
+  await assert.rejects(projects.export(project.session, warden), /外部修改/)
+  const restored = await projects.reload(project.session)
+  assert.deepEqual(restored.draft, warden)
+  assert.deepEqual(restored.icons?.slime.region, [0, 0, 4, 2])
+  assert.deepEqual(restored.icons?.warden.region, [2, 0, 2, 2])
+  assert.equal(restored.icons?.slime.src, 'data:image/png;base64,' + png.toString('base64'))
+  await projects.export(restored.session, warden)
+  assert.equal(await fs.readFile(path, 'utf8'), raw)
+  assert.deepEqual(await fs.readFile(file), png)
+  const altered = JSON.parse(raw)
+  const health = altered.properties.monsters.properties.warden.properties.health
+  health['x-sign'] = 'nonnegative'
+  await fs.writeFile(path, JSON.stringify(altered))
+  await assert.rejects(projects.openSample(), /不兼容/)
+  health['x-sign'] = 'positive'
+  health['x-icon'] = { source }
+  await fs.writeFile(path, JSON.stringify(altered))
+  await assert.rejects(projects.openSample(), /不兼容/)
+})
+
+test('头像路径禁止越界、外链、文件链接和目录链接，回退后仍可导出', async t => {
+  const { projects, project, home } = await fixture(t)
+  const dir = project.directory
+  const outside = join(home, 'other.png')
+  await fs.writeFile(outside, png)
+  await fs.symlink(home, join(dir, 'linked'), 'dir')
+  await fs.symlink(outside, join(dir, 'alias.png'))
+  await fs.link(outside, join(dir, 'hard.png'))
+  await setIcons(dir, {
+    slime: { source: 'res://../other.png' }, warden: { source: 'res://linked/other.png' },
+    crab: { source: 'res://alias.png' }, mushroom: { source: 'res://hard.png' },
+    slime_king: { source: 'https://invalid.example/image.png' },
+  })
+  const opened = await projects.openSample()
+  assert.deepEqual(opened.icons, {})
+  await projects.export(opened.session, warden)
+  assert.deepEqual(await fs.readFile(outside), png)
+})
+
+test('一张图集仅读一次，非法裁剪、伪装 PNG 和超限图片各自回退', async t => {
+  const { projects, project } = await fixture(t)
+  const dir = project.directory
+  const source = 'res://sheet.png'
+  const file = join(dir, 'sheet.png')
+  await fs.writeFile(file, png)
+  await setIcons(dir, {
+    slime: { source, region: [0, 0, 2, 2] }, warden: { source, region: [3, 0, 2, 2] },
+    crab: { source, region: [0, 0, 0, 1] }, mushroom: { source, region: [0.5, 0, 1, 1] },
+    slime_king: { source, region: null },
+  })
+  const reader = t.mock.method(fs, 'open')
+  const opened = await projects.openSample()
+  assert.deepEqual(Object.keys(opened.icons!), ['slime'])
+  assert.equal(reader.mock.calls.filter(call => call.arguments[0] === file).length, 1)
+  const oversized = Buffer.from(png)
+  oversized.writeUInt32BE(99999, 16)
+  for (const value of [oversized, Buffer.from('<svg/>'), Buffer.alloc(1024 * 1024 + 1)]) {
+    await fs.writeFile(file, value)
+    assert.deepEqual((await projects.openSample()).icons, {})
+  }
+})
+
+test('跨旧上下限粘贴、草稿、导出和重新打开保持数值，拒绝负数和非正生命值', async t => {
+  const { projects, project, file } = await fixture(t)
+  const s = new Sheet(project.data)
+  s.paste('5000\t0\t0.01', [[field('warden_health'), field('warden_damage'), field('warden_cooldown')]])
+  s.edit([
+    { key: 'warden_speed', value: '321' }, { key: 'hop_distance', value: '1' },
+    { key: 'hop_height', value: '0' }, { key: 'king_damage', value: '1234567890.12' },
+  ])
+  await projects.save(project.session, s.patches)
+  const restored = await projects.openSample()
+  const result = await projects.export(restored.session, restored.draft)
+  const reopened = await projects.openSample()
+  assert.deepEqual(reopened.data, result.data)
+  assert.deepEqual(reopened.data.monsters.warden, { health: 5000, damage: 0, cooldown: 0.01, speed: 321, walk_rate: 1 })
+  assert.equal(reopened.data.monsters.slime_king.damage, 1234567890.12)
+  assert.equal(reopened.data.monsters.slime.hop_distance, 1)
+  assert.equal(reopened.data.monsters.slime.hop_height, 0)
+  for (const invalid of [{ health: 0 }, { damage: -1 }, { cooldown: 0.001 }]) {
+    const bad = structuredClone(result.data)
+    Object.assign(bad.monsters.warden, invalid)
+    await fs.writeFile(file, JSON.stringify(bad))
+    await assert.rejects(projects.openSample(), /数值规则/)
+  }
+})
+
+test('外部表无损读取等值写法，拒绝会被 JSON 静默舍入或归零的数字', async t => {
+  const { projects, file } = await fixture(t)
+  const original = await fs.readFile(file, 'utf8')
+  for (const literal of ['9007199254740993', '1.0000000000000001', '1e-900']) {
+    const raw = original.replace('"damage": 10', '"damage": ' + literal)
+    await fs.writeFile(file, raw)
+    await assert.rejects(projects.openSample(), /damage 无法精确读取/)
+    assert.equal(await fs.readFile(file, 'utf8'), raw)
+  }
+  await fs.writeFile(file, original.replace('"damage": 10', '"damage": 0.1000e2'))
+  assert.deepEqual((await projects.openSample()).data, data)
+})
+
+test('兼容已创建的旧版独立样例与草稿，升级 schema 后仍可恢复，打开不改文件', async t => {
+  const { projects, project, file, home } = await fixture(t)
+  const root = project.directory
+  const rulesFile = join(root, 'tools/tables/schemas/monsters.schema.json')
+  const current = await fs.readFile(rulesFile, 'utf8')
+  assert.doesNotMatch(current, /"minimum"|"maximum"/)
+  const hash = (value: string) => createHash('sha256').update(value).digest('hex')
+  assert.equal(hash(previousRules), '0025f5aed39f7d0fef497b5adee434ecba9c365d611ae7502b010c43ac0f0374')
+  const revision = hash(JSON.stringify([
+    await fs.readFile(join(root, 'project.godot'), 'utf8'), previousRules, await fs.readFile(file, 'utf8'),
+  ]))
+  const patches = [{ key: 'warden_speed', value: '321' }]
+  await fs.mkdir(join(home, 'drafts'))
+  await fs.writeFile(join(home, 'drafts', hash(root) + '.json'), JSON.stringify({ revision, patches }))
+  await fs.writeFile(rulesFile, previousRules)
+  assert.deepEqual((await projects.openSample()).draft, patches)
+  assert.equal(await fs.readFile(rulesFile, 'utf8'), previousRules)
+  await fs.writeFile(rulesFile, current)
+  const upgraded = await projects.openSample()
+  assert.deepEqual(upgraded.draft, patches)
+  assert.equal((await projects.export(upgraded.session, upgraded.draft)).data.monsters.warden.speed, 321)
 })

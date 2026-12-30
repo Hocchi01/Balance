@@ -12,7 +12,7 @@ export const fields = Object.entries(definitions).flatMap(([id, row]) =>
   Object.entries(row.properties).map(([column, rule]) => ({
     key: rule['x-game-key'], group: rule['x-group'] as Group, unit: rule['x-unit'],
     id, column, monster: row.title, label: rule.title, integer: rule.type === 'integer',
-    min: rule.minimum, max: rule.maximum,
+    sign: rule['x-sign'], step: rule.multipleOf,
   })),
 )
 export type Field = typeof fields[number]
@@ -31,16 +31,26 @@ export function columnsFor(group: Group) {
 }
 
 export function constraint(f: Field) {
-  return `${f.min} ～ ${f.max} ${f.unit}，${f.integer ? '仅限整数' : '最多两位小数'}`
+  const sign = f.sign === 'positive' ? '正数（> 0）' : '非负数（≥ 0）'
+  return `${sign}，${f.integer ? '仅限整数' : '最多两位小数'} · ${f.unit}`
 }
 
-function syntax(f: Field, text: string) {
-  return (f.integer ? /^\d+$/ : /^\d+(?:\.\d{1,2})?$/).test(text)
+export function validSign(sign: string, value: number) {
+  return Number.isFinite(value) && (sign === 'positive' ? value > 0 : sign === 'nonnegative' && value >= 0)
+}
+
+export function validPrecision(step: number, text: string) {
+  return step === 1 ? /^\d+$/.test(text) : step === 0.01 && /^\d+(?:\.\d{1,2})?$/.test(text)
+}
+
+function canonical(text: string) {
+  return text.replace(/^0+(?=\d)/, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
 }
 
 export function issue(f: Field, text: string) {
   if (!text) return '必填，不能为空'
-  if (!syntax(f, text) || Number(text) < f.min || Number(text) > f.max) return constraint(f)
+  if (!validPrecision(f.step, text) || !validSign(f.sign, Number(text))) return constraint(f)
+  if (String(Number(text)) !== canonical(text)) return '数值无法精确保存，请减少有效位数'
   return ''
 }
 
@@ -90,7 +100,7 @@ export class Sheet {
     checkPatches(patches)
     const transaction = patches.map(({ key, value }) => {
       const f = byKey.get(key)!
-      const normalized = syntax(f, value) && Number(value) <= f.max ? String(Number(value)) : value
+      const normalized = issue(f, value) ? value : canonical(value)
       return { key, value: normalized, before: this.value(f) }
     }).filter(p => p.before !== p.value)
     if (!transaction.length) return
@@ -123,12 +133,15 @@ export class Sheet {
   multiply(selection: Field[], factor: string) {
     if (!/^\d+(?:\.\d{1,4})?$/.test(factor) || !(Number(factor) > 0 && Number(factor) <= 10000))
       throw Error('请输入大于 0、最多四位小数且不超过 10000 的倍率')
-    const scaled = Math.round(Number(factor) * 10000)
+    const scaled = BigInt(Math.round(Number(factor) * 10000))
     this.edit(selection.map(f => {
       if (issue(f, this.value(f))) throw Error('请先修正选区内的无效值')
-      const precision = f.integer ? 1 : 100
-      const value = Math.round(Math.round(Number(this.value(f)) * precision) * scaled / 10000) / precision
-      return { key: f.key, value: String(value) }
+      // Scale in decimal units so large values never lose cents during rounding.
+      const [whole, fraction = ''] = this.value(f).split('.')
+      const units = BigInt(f.integer ? whole : whole + fraction.padEnd(2, '0'))
+      const rounded = (units * scaled + 5000n) / 10000n
+      const value = f.integer ? String(rounded) : `${rounded / 100n}.${String(rounded % 100n).padStart(2, '0')}`
+      return { key: f.key, value }
     }))
   }
   paste(text: string, targets: (Field | undefined)[][]) {
