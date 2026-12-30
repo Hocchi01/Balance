@@ -3,6 +3,7 @@ import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, realpath, rename, rm } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { checkPatches, Sheet, type GameData } from '../shared/table'
+import { git, modifiedTables } from './git'
 import type { Project, TableEntry } from '../shared/project'
 import { loadIcons } from './icons'
 import { describe } from './schema'
@@ -93,13 +94,39 @@ async function snapshot(root: string, id: string) {
     const draftRevision = hash(JSON.stringify([godot, baseRules, raw]))
     const matchesDraft = (saved: unknown) => saved === draftRevision || saved === revision
       || (legacy && saved === hash(JSON.stringify([godot, previousRules, raw])))
-    return { data, definition, revision, draftRevision, icons, matchesDraft }
+    return { data, definition, revision, draftRevision, icons, matchesDraft, raw }
   } catch (error) {
     throw Error('结构或数值规则错误，' + (error as Error).message)
   }
 }
 
-async function discover(root: string, preferred?: string) {
+type Snapshot = Awaited<ReturnType<typeof snapshot>>
+
+function pending(sheet: Sheet, revision: string) {
+  const changes = sheet.changes
+  return changes.length ? { revision, changes, errors: sheet.errors.size } : undefined
+}
+
+async function entry(root: string, source: Snapshot, home?: string) {
+  const { definition, data, revision, matchesDraft } = source
+  const { id, title, rows } = definition
+  const table: TableEntry = { id, title, count: rows.length }
+  if (!home) return table
+  try {
+    const draft = JSON.parse(await read(await rootOf(join(home, 'drafts')), draftName(root, id)))
+    checkPatches(draft.patches, definition.fields)
+    if (matchesDraft(draft.revision)) {
+      const sheet = new Sheet(data, definition)
+      sheet.edit(draft.patches)
+      table.pending = pending(sheet, revision)
+    } else if (draft.patches.length) table.notice = '源文件已变化，旧草稿未自动载入。再次保存将替换旧草稿。'
+  } catch (err) {
+    if (!missing(err)) table.notice = '本机草稿无法读取，已打开源文件。'
+  }
+  return table
+}
+
+async function discover(root: string, preferred?: string, home?: string) {
   let files: string[]
   try {
     await read(root, marker)
@@ -110,7 +137,7 @@ async function discover(root: string, preferred?: string) {
     throw Error('项目尚未接入，请检查 ' + schemaDir)
   }
   const tables: TableEntry[] = []
-  let active: Awaited<ReturnType<typeof snapshot>> | undefined
+  let active: Snapshot | undefined
   for (const file of files.sort()) {
     if (!file.endsWith('.schema.json')) continue
     const id = file.slice(0, -'.schema.json'.length)
@@ -118,7 +145,7 @@ async function discover(root: string, preferred?: string) {
       if (!id || id === 'schema_version' || /[\\/:\x00-\x1f]/.test(id) || /^\.+$/.test(id))
         throw Error('无效表名')
       const item = await snapshot(root, id)
-      tables.push({ id, title: item.definition.title, count: item.definition.rows.length })
+      tables.push(await entry(root, item, home))
       if (!active || id === preferred) active = item
     } catch (err) {
       const error = missing(err) ? '项目尚未接入，缺少 ' + tablePath(id)
@@ -175,6 +202,7 @@ async function draftRoot(home: string) {
 
 type Session = Pick<Project, 'directory' | 'session' | 'data' | 'definition' | 'tables'> & {
   revision: string; draftRevision: string
+  commitRevision?: string
 }
 
 export class Projects {
@@ -252,22 +280,23 @@ export class Projects {
 
   private async load(directory: string, preferred?: string, catalog?: TableEntry[]): Promise<Project> {
     const root = await rootOf(directory)
-    const source = catalog && preferred
-      ? { ...await snapshot(root, preferred), tables: catalog }
-      : await discover(root, preferred)
-    const { data, revision, draftRevision, icons, matchesDraft, definition } = source
-    const tables = source.tables.map(t => t.id === definition.id
-      ? { id: t.id, title: definition.title, count: definition.rows.length } : t)
+    let source: Snapshot
+    let tables: TableEntry[]
+    if (catalog && preferred) {
+      source = await snapshot(root, preferred)
+      const updated = await entry(root, source, this.home)
+      tables = catalog.map(t => t.id === preferred ? updated : t)
+    } else {
+      const scanned = await discover(root, preferred, this.home)
+      source = scanned
+      tables = scanned.tables
+    }
+    const { data, revision, draftRevision, icons, definition } = source
     const result: Project = { directory: root, session: randomUUID(), data, definition, tables }
     if (icons.size) result.icons = await loadIcons(icons, name => readBytes(root, name))
-    try {
-      const draft = JSON.parse(await read(await rootOf(join(this.home, 'drafts')), draftName(root, definition.id)))
-      checkPatches(draft.patches, definition.fields)
-      if (matchesDraft(draft.revision)) result.draft = draft.patches
-      else result.notice = '源文件已变化，旧草稿未自动载入。再次保存将替换旧草稿。'
-    } catch (err) {
-      if (!missing(err)) result.notice = '本机草稿无法读取，已打开源文件。'
-    }
+    const active = tables.find(t => t.id === definition.id)!
+    result.draft = active.pending?.changes.map(({ key, value }) => ({ key, value }))
+    result.notice = active.notice
     this.active = { directory: root, session: result.session, data, revision, draftRevision, definition, tables }
     return result
   }
@@ -288,7 +317,8 @@ export class Projects {
   }
 
   async save(session: string, patches: unknown) {
-    const { directory, draftRevision, definition } = this.current(session)
+    const current = this.current(session)
+    const { directory, draftRevision, definition } = current
     checkPatches(patches, definition.fields)
     const root = await draftRoot(this.home)
     const name = draftName(directory, definition.id)
@@ -297,43 +327,112 @@ export class Projects {
       this.current(session)
       try { await read(root, name) } catch (err) { if (!missing(err)) throw err }
     })
+    const sheet = new Sheet(current.data, definition)
+    sheet.edit(patches)
+    current.tables = current.tables.map(t => t.id === definition.id
+      ? { ...t, pending: pending(sheet, current.revision), notice: undefined } : t)
   }
 
   async export(session: string, patches: unknown): Promise<Project> {
-    const { directory, revision, data, definition, tables } = this.current(session)
-    const table = tablePath(definition.id)
-    const sheet = new Sheet(data, definition)
+    const current = this.current(session)
+    const { directory, definition, tables } = current
     checkPatches(patches, definition.fields)
-    sheet.edit(patches)
-    if (!sheet.changes.length) throw Error('没有需要导出的修改')
-    const output = sheet.serialize()
-    const checkSource = async () => {
+    const batch: { id: string; original: string; output: string; revision: string }[] = []
+    const checkSource = async (id: string, revision: string) => {
       this.current(session)
-      const latest = await snapshot(directory, definition.id)
-      if (latest.revision !== revision) throw Error('项目文件已被外部修改，导出已取消。请重新载入后核对。')
+      const latest = await snapshot(directory, id)
+      if (latest.revision !== revision) throw Error(`${id} 文件已被外部修改，导出已取消。请重新载入后核对。`)
+      return latest
     }
-    await checkSource()
-    await replace(directory, table, output, async raw => {
-      new Sheet(parseTable(raw), definition).serialize()
-      await checkSource()
-    })
-    // Once rename succeeds, never report the operation as an uncommitted write.
+
+    // The live editor supersedes its last saved draft, including an undo to zero changes.
+    for (const table of tables) {
+      const active = table.id === definition.id
+      const edits = active ? patches : table.pending?.changes
+      if (!edits?.length) continue
+      const revision = active ? current.revision : table.pending!.revision
+      const source = await checkSource(table.id, revision)
+      const sheet = new Sheet(source.data, source.definition)
+      sheet.edit(edits)
+      if (!sheet.changes.length) continue
+      try {
+        batch.push({ id: table.id, original: source.raw, output: sheet.serialize(), revision })
+      } catch (err) { throw Error(`${table.id}：${(err as Error).message}`) }
+    }
+    if (!batch.length) throw Error('没有需要导出的修改')
+
+    const written: typeof batch = []
+    let active = current
     try {
-      const after = await snapshot(directory, definition.id)
-      if (new Sheet(after.data, definition).serialize() !== output) throw Error()
-      const next = { directory, session: randomUUID(), data: after.data, definition, tables }
-      this.active = { ...next, revision: after.revision, draftRevision: after.draftRevision }
+      for (const item of batch) {
+        const { id, output, revision } = item
+        await replace(directory, tablePath(id), output, async raw => {
+          const source = await checkSource(id, revision)
+          new Sheet(parseTable(raw), source.definition).serialize()
+        })
+        written.push(item)
+      }
+      for (const { id, output } of written) {
+        const after = await snapshot(directory, id)
+        if (after.raw !== output) throw Error(`${id} 回读核对失败`)
+        if (id === definition.id) active = { ...current, data: after.data,
+          revision: after.revision, draftRevision: after.draftRevision }
+      }
+    } catch (err) {
+      const failed = []
+      for (const { id, original, output } of written.reverse()) {
+        const path = tablePath(id)
+        try {
+          await replace(directory, path, original, async () => {
+            if (await read(directory, path) !== output) throw Error('文件已变化')
+          })
+        } catch { failed.push(path) }
+      }
+      if (failed.length) throw Error(`导出失败，无法回滚 ${failed.join('、')}，请重新载入核对。`)
+      throw err
+    }
+
+    const cleared = new Set(batch.map(item => item.id))
+    if (tables.find(t => t.id === definition.id)?.pending) cleared.add(definition.id)
+    const next = { directory, session: randomUUID(), data: active.data, definition,
+      tables: tables.map(t => cleared.has(t.id) ? { ...t, pending: undefined, notice: undefined } : t) }
+    this.active = { ...active, ...next }
+    let notice: string | undefined
+    for (const id of cleared) {
       try {
         const root = await rootOf(join(this.home, 'drafts'))
-        const name = draftName(directory, definition.id)
+        const name = draftName(directory, id)
         await read(root, name)
         await rm(await target(root, name))
       } catch (err) {
-        if (!missing(err)) return { ...next, notice: '已导出，旧草稿清理失败。' }
+        if (!missing(err)) notice = '已导出，旧草稿清理失败。'
       }
-      return next
-    } catch {
-      throw Error('文件已替换，但回读核对失败。请重新载入后核对，勿重复导出。')
     }
+    return { ...next, notice }
+  }
+
+  private async commitState({ directory, tables }: Session) {
+    await read(directory, marker)
+    const paths = tables.filter(t => !t.error).map(t => tablePath(t.id))
+    const { branch, head, files } = await modifiedTables(directory, paths)
+    const hashes = []
+    for (const file of files) hashes.push(hash(await read(directory, file)))
+    return { branch, files, revision: hash(JSON.stringify([branch, head, files, hashes])) }
+  }
+
+  async previewCommit(session: string) {
+    const current = this.current(session)
+    const { branch, files, revision } = await this.commitState(current)
+    current.commitRevision = revision
+    return { branch, files }
+  }
+
+  async commit(session: string, message: unknown) {
+    const current = this.current(session)
+    if (typeof message !== 'string' || !message.trim() || message.includes('\0')) throw Error('请输入提交信息')
+    const { files, revision } = await this.commitState(current)
+    if (this.current(session).commitRevision !== revision) throw Error('分支或数值文件已变化，请重新核对提交。')
+    current.commitRevision = undefined
+    await git(current.directory, 'commit', '--only', '-m', message.trim(), '--', ...files)
   }
 }

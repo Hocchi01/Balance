@@ -3,10 +3,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, trigge
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import {
   ArrowRight, Check, CheckCircle2, CircleAlert, Download, FolderOpen, History, Info, Layers, ListFilter,
-  Redo2, RefreshCw, RotateCcw, Save, Table2, Undo2, X, ChevronsUpDown, FileJson, Play,
+  Redo2, RefreshCw, RotateCcw, Save, Table2, Undo2, X, ChevronsUpDown, FileJson, Play, GitCommitHorizontal,
 } from '@lucide/vue'
 import { Sheet, constraint, type Field, type Group } from '../../shared/table'
-import type { Project } from '../../shared/project'
+import type { CommitPreview, Project } from '../../shared/project'
 import Grid from './Grid.vue'
 import SkillManager from './SkillManager.vue'
 import GlobalSettings from './GlobalSettings.vue'
@@ -30,10 +30,20 @@ const settingsOpen = ref(false)
 const note = ref('')
 const failure = ref('')
 const factor = ref('1.1')
-const modal = ref<'' | 'export' | 'switch' | 'reload' | 'close' | 'sample' | 'home' | 'table'>('')
+const modal = ref<'' | 'export' | 'commit' | 'switch' | 'reload' | 'close' | 'sample' | 'home' | 'table'>('')
+const commitPreview = shallowRef<CommitPreview>()
+const message = ref('')
 const name = computed(() => project.value.directory.split(/[\\/]/).pop())
 const changes = computed(() => sheet.value.changes)
 const errors = computed(() => sheet.value.errors)
+const pending = computed(() => project.value.tables.map(table => {
+  const edits = table.id === definition.value.id
+    ? { changes: changes.value, errors: errors.value.size } : table.pending
+  return { ...table, changes: edits?.changes ?? [], errors: edits?.errors ?? 0 }
+}))
+const batch = computed(() => pending.value.filter(t => t.changes.length))
+const total = computed(() => batch.value.reduce((sum, table) => sum + table.changes.length, 0))
+const blocked = computed(() => batch.value.find(t => t.errors))
 const invalid = computed(() => definition.value.fields.filter(f => errors.value.has(f.key)))
 const dirty = computed(() => saved.value !== JSON.stringify(sheet.value.patches))
 const restorable = computed(() => selected.value.some(f => sheet.value.changed(f)))
@@ -88,13 +98,20 @@ async function io(action: () => Promise<void>) {
   catch (err) { fail((err as Error).message) }
   finally { busy.value = false }
 }
+async function saveDraft() {
+  const patches = sheet.value.patches
+  await window.balance.saveDraft(project.value.session, patches)
+  saved.value = JSON.stringify(patches)
+  note.value = '草稿已保存，源文件未改动'
+}
 function save() {
-  if (!dirty.value) return
+  if (dirty.value) return io(saveDraft)
+}
+function previewCommit() {
   return io(async () => {
-    const patches = sheet.value.patches
-    await window.balance.saveDraft(project.value.session, patches)
-    saved.value = JSON.stringify(patches)
-    note.value = '草稿已保存，源文件未改动'
+    commitPreview.value = await window.balance.previewCommit(project.value.session)
+    message.value = 'data balance'
+    modal.value = 'commit'
   })
 }
 
@@ -102,7 +119,7 @@ function request(action: typeof modal.value, id = '') {
   targetTable.value = id
   if (busy.value) return
   modal.value = action
-  if (action !== 'export' && !dirty.value) void confirm()
+  if (action === 'table' || (action !== 'export' && !dirty.value)) void confirm()
 }
 let allowClose = false
 function closeGuard(event: BeforeUnloadEvent) {
@@ -130,8 +147,12 @@ function confirm() {
     const api = window.balance
     const session = project.value.session
     if (action === 'export') {
-      load({ ...await api.exportTable(session, sheet.value.patches), icons: project.value.icons }, '已导出并回读核对')
+      load({ ...await api.exportTables(session, sheet.value.patches), icons: project.value.icons }, '已导出并回读核对')
+    } else if (action === 'commit') {
+      await api.commit(session, message.value)
+      note.value = `已提交 ${commitPreview.value!.files.length} 个数值文件`
     } else {
+      if (action === 'table' && dirty.value) await saveDraft()
       const result = await (action === 'reload' ? api.reloadProject(session)
         : action === 'table' ? api.switchTable(session, targetTable.value)
         : action === 'sample' ? api.openSample() : api.selectProject())
@@ -174,19 +195,22 @@ onBeforeUnmount(() => {
       <span class="path" :title="project.directory">{{ name }}</span>
       <span class="slash">/</span><strong :title="definition.title">{{ definition.title }}</strong>
       <span class="spacer"></span>
-      <span class="save-state" :class="{ dirty }">{{ dirty ? '草稿未保存' : changes.length ? '草稿已保存' : '与源文件一致' }}</span>
+      <span class="save-state" :class="{ dirty, red: blocked }">{{ blocked ? blocked.title + ' 有错误' : dirty ? '草稿未保存' : total ? batch.length + ' 张表待导出' : '与源文件一致' }}</span>
       <button :disabled="!dirty" title="⌘ / Ctrl + S" @click="save"><Save />保存草稿</button>
-      <button class="primary" :disabled="!changes.length || !!errors.size" :title="errors.size ? '请先修复错误' : '预览差异后导出'" @click="request('export')"><Download />导出</button>
+      <button class="primary" :disabled="!total || !!blocked" :title="blocked ? '请先修复 ' + blocked.id + ' 的错误' : '预览并导出所有表的修改'" @click="request('export')"><Download />导出</button>
+      <button :disabled="!!total" :title="total ? '请先导出全部修改' : '提交数值文件到 Git'" @click="previewCommit"><GitCommitHorizontal />提交</button>
     </header>
     <aside>
       <div class="caption">表目录</div>
       <nav aria-label="表目录" class="catalog">
-        <template v-for="item in project.tables" :key="item.id">
-          <button :class="{ current: item.id === definition.id, red: item.error }"
-            :title="item.error || item.id + '.json'" :aria-current="item.id === definition.id ? 'page' : undefined"
+        <template v-for="item in pending" :key="item.id">
+          <button :class="{ current: item.id === definition.id, red: item.error || item.errors }"
+            :title="item.error || item.notice || item.id + '.json'" :aria-current="item.id === definition.id ? 'page' : undefined"
             @click="item.error ? fail(item.error) : item.id !== definition.id && request('table', item.id)">
-            <CircleAlert v-if="item.error" /><Table2 v-else />
-            <span class="table-name">{{ item.title }}</span><span v-if="!item.error">{{ item.count }}</span>
+            <CircleAlert v-if="item.error || item.errors || item.notice" /><Table2 v-else />
+            <span class="table-name">{{ item.title }}</span>
+            <span v-if="item.changes.length" :class="{ accent: !item.errors }">{{ item.errors ? item.errors + ' 错误' : item.changes.length + ' 修改' }}</span>
+            <span v-else-if="!item.error">{{ item.count }}</span>
           </button>
           <div v-if="item.id === definition.id" class="file" :title="item.id + '.json'"><FileJson /><span>{{ item.id }}.json</span></div>
         </template>
@@ -267,20 +291,32 @@ onBeforeUnmount(() => {
     <DialogPortal>
       <DialogOverlay class="shade" />
       <DialogContent class="dialog" @close-auto-focus.prevent="grid?.focus()">
-        <DialogTitle>{{ modal === 'export' ? '导出前核对' : '草稿尚未保存' }}</DialogTitle>
+        <DialogTitle>{{ modal === 'export' ? '导出前核对' : modal === 'commit' ? '提交数值文件' : '草稿尚未保存' }}</DialogTitle>
         <DialogDescription v-if="modal === 'export'">
-          将替换 {{ project.directory }}/data/{{ definition.id }}.json，共 {{ changes.length }} 项修改。
+          {{ project.directory }} · 共 {{ batch.length }} 张表，{{ total }} 项修改
+        </DialogDescription>
+        <DialogDescription v-else-if="modal === 'commit'">
+          {{ project.directory }} · {{ commitPreview?.branch }} · 提交以下 {{ commitPreview?.files.length }} 个文件的全部修改
         </DialogDescription>
         <DialogDescription v-else>继续将丢弃未保存的修改。可先取消并保存本机草稿。</DialogDescription>
         <div v-if="modal === 'export'" class="diff">
-          <div v-for="p in changes" :key="p.key" class="record">
-            <span>{{ p.field.rowName }}</span><span>{{ p.field.label }}</span>
-            <s>{{ p.before }}</s><ArrowRight /><strong>{{ p.value }}</strong><small>{{ p.field.unit }}</small>
-          </div>
+          <section v-for="table in batch" :key="table.id">
+            <div class="diff-file">{{ table.title }} · data/{{ table.id }}.json · {{ table.changes.length }} 项</div>
+            <div v-for="p in table.changes" :key="p.key" class="record">
+              <span>{{ p.field.rowName }}</span><span>{{ p.field.label }}</span>
+              <s>{{ p.before }}</s><ArrowRight /><strong>{{ p.value }}</strong><small>{{ p.field.unit }}</small>
+            </div>
+          </section>
         </div>
+        <template v-if="modal === 'commit'">
+          <div class="diff commit-files">
+            <div v-for="file in commitPreview?.files" :key="file" class="diff-file">{{ file }}</div>
+          </div>
+          <label class="commit-message">提交信息<input v-model="message" maxlength="500"></label>
+        </template>
         <div class="actions">
           <button @click="modal = ''">取消</button>
-          <button class="primary" @click="confirm">{{ modal === 'export' ? '确认导出' : '放弃未保存修改并继续' }}</button>
+          <button class="primary" :disabled="modal === 'commit' && !message.trim()" @click="confirm">{{ modal === 'export' ? '确认导出' : modal === 'commit' ? '确认提交' : '放弃未保存修改并继续' }}</button>
         </div>
       </DialogContent>
     </DialogPortal>

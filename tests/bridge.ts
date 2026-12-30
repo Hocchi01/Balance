@@ -62,7 +62,7 @@ export async function bridge(home: string, chooseDirectory = () => home) {
     require(resolve('out/main/index.js'))
     require(resolve('out/preload/index.js'))
     await Promise.resolve()
-    assert.equal(handlers.size, 15)
+    assert.equal(handlers.size, 17)
     await assert.rejects(handlers.get('app:update')!({ ...event, senderFrame: {} }, 'install'), /请求来源无效/)
     await assert.rejects(handlers.get('project:sample')!({ ...event, senderFrame: {} }), /请求来源无效/)
     await assert.rejects(handlers.get('settings:setAppearance')!(event, 'invalid', 'mint'), /无效的主题/)

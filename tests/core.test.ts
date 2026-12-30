@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path'
 import { Projects } from '../src/main/projects'
 import { Sheet, columnsFor as getColumns, issue, type Values } from '../src/shared/table'
 import data from '../sample/data/monsters.json'
-import { addTable, fixture, png, setIcons } from './fixture'
+import { addTable, fixture, initRepo, png, setIcons } from './fixture'
 
 import schema from '../sample/tools/tables/schemas/monsters.schema.json'
 const { definition } = describe('monsters', structuredClone(schema), data)
@@ -61,7 +61,7 @@ test('最近项目去重、排序、限制数量，失效目录和异常历史�
   assert.deepEqual(await projects.recent(), [paths[0]])
 })
 
-test('任意表名、重复映射、草稿隔离和定向导出，无默认表也可打开', async t => {
+test('任意表名、重复映射、草稿隔离和跨表导出，无默认表也可打开', async t => {
   const { home, project, projects } = await fixture(t)
   const root = join(home, 'custom')
   await fs.mkdir(join(root, 'data'), { recursive: true })
@@ -99,11 +99,90 @@ test('任意表名、重复映射、草稿隔离和定向导出，无默认表�
   assert.deepEqual(JSON.parse(await fs.readFile(first.dataFile, 'utf8')), {
     schema_version: 3, items: { a: { rate: -0.25, cap: 2 }, b: { rate: 1, cap: 5 } },
   })
-  assert.deepEqual(JSON.parse(await fs.readFile(second.dataFile, 'utf8')), b.data)
+  assert.equal(JSON.parse(await fs.readFile(second.dataFile, 'utf8')).upgrades.a.rate, 0.2)
   const again = await projects.switchTable(result.session, 'upgrades')
-  assert.deepEqual(again.draft, patches)
+  assert.equal(again.draft, undefined)
+  assert.ok(again.tables.every(t => !t.pending))
   await fs.appendFile(second.schemaFile, ' ')
   await assert.rejects(projects.export(again.session, patches), /外部修改/)
+})
+
+test('重启后可从未编辑的表导出其他草稿，无效值和外部变更阻止整批写入', async t => {
+  const { projects, project, file, home } = await fixture(t)
+  const root = project.directory
+  const extra = await addTable(root, 'rates')
+  await addTable(root, 'untouched')
+  const original = await fs.readFile(file)
+  await projects.save(project.session, warden)
+  const a = await projects.reload(project.session)
+  const b = await projects.switchTable(a.session, 'rates')
+  const key = b.definition.fields[0].key
+  await projects.save(b.session, [{ key, value: '3' }])
+  const restarted = new Projects(home, resolve('sample'))
+  const restored = await restarted.openSample()
+  const c = await restarted.switchTable(restored.session, 'untouched')
+  await assert.rejects(restarted.export(c.session, []), /rates.*不得超过/)
+  assert.deepEqual(await fs.readFile(file), original)
+  const edit = await restarted.switchTable(c.session, 'rates')
+  await restarted.save(edit.session, [{ key, value: '0.5' }])
+  const clean = await restarted.switchTable(edit.session, 'untouched')
+  const raw = await fs.readFile(extra.dataFile)
+  await fs.appendFile(extra.dataFile, ' ')
+  await assert.rejects(restarted.export(clean.session, []), /rates.*外部修改/)
+  assert.deepEqual(await fs.readFile(file), original)
+  await fs.writeFile(extra.dataFile, raw)
+  const result = await restarted.export(clean.session, [])
+  assert.equal(result.definition.id, 'untouched')
+  assert.equal(JSON.parse(await fs.readFile(file, 'utf8')).monsters.warden.health, 80)
+  assert.equal(JSON.parse(await fs.readFile(extra.dataFile, 'utf8')).rates.a.rate, 0.5)
+  assert.ok((await restarted.openSample()).tables.every(t => !t.pending))
+})
+
+test('第二张表写入失败时回滚首表并保留草稿', async t => {
+  const { projects, project, file } = await fixture(t)
+  const extra = await addTable(project.directory, 'rates')
+  const original = await fs.readFile(file)
+  await projects.save(project.session, warden)
+  const a = await projects.reload(project.session)
+  const b = await projects.switchTable(a.session, 'rates')
+  const rename = fs.rename
+  t.mock.method(fs, 'rename', async (...args: Parameters<typeof rename>) => {
+    if (args[1] === extra.dataFile) throw Error('第二张表替换失败')
+    return rename(...args)
+  })
+  await assert.rejects(projects.export(b.session, [{ key: b.definition.fields[0].key, value: '0' }]), /替换失败/)
+  assert.deepEqual(await fs.readFile(file), original)
+  assert.deepEqual((await projects.openSample()).draft, warden)
+})
+
+test('Git 提交仅包含当前项目识别的数值文件，保留其他暂存内容并复核预览', async t => {
+  const { home, projects, project, file } = await fixture(t)
+  const extra = await addTable(project.directory, 'item [1]')
+  const other = join(project.directory, 'data/other.json')
+  await fs.writeFile(other, '{}')
+  const git = initRepo(home)
+  const { session } = await projects.reload(project.session)
+  await assert.rejects(projects.previewCommit(session), /没有可提交/)
+  await fs.appendFile(other, ' ')
+  git('add', 'Balance Sample/data/other.json')
+  await fs.appendFile(file, ' ')
+  await fs.appendFile(extra.dataFile, ' ')
+  assert.deepEqual(await projects.previewCommit(session), {
+    branch: 'main', files: ['data/item [1].json', 'data/monsters.json'],
+  })
+  await assert.rejects(projects.commit(session, ' '), /请输入/)
+  await fs.appendFile(file, ' ')
+  await assert.rejects(projects.commit(session, 'data balance'), /重新核对/)
+  await projects.previewCommit(session)
+  const message = '调整数值 "测试" $(echo 123)'
+  await projects.commit(session, message)
+  assert.equal(git('log', '-1', '--format=%s'), message)
+  assert.equal(git('diff', '--cached', '--name-only'), 'Balance Sample/data/other.json')
+  assert.equal(git('diff', '--name-only', 'HEAD~', 'HEAD'), 'Balance Sample/data/item [1].json\nBalance Sample/data/monsters.json')
+  await fs.appendFile(file, ' ')
+  git('add', 'Balance Sample/data/monsters.json')
+  await fs.appendFile(file, ' ')
+  await assert.rejects(projects.previewCommit(session), /部分暂存/)
 })
 
 test('与独立样例同名的自定义表按自身规则解析，保留原始行图标', async t => {

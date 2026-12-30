@@ -79,8 +79,9 @@ header .brand { padding-left: 18px; width: var(--rail); flex: none }
 .path, footer span:first-child, .info strong:not(.accent), .record strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .path { max-width: 30%; color: light-dark(#445569, #bec8d5); margin-left: 7px }
 header strong { white-space: nowrap }
-.save-state { margin-right: 4px; font-size: 12px; white-space: nowrap }
-.save-state.dirty { color: light-dark(#91540b, #ecc386) }
+.save-state { margin-right: 4px; font-size: 12px; white-space: nowrap; max-width: 18%; overflow: hidden; text-overflow: ellipsis }
+.save-state.dirty:not(.red) { color: light-dark(#91540b, #ecc386) }
+.catalog button.red { color: var(--red) }
 aside { padding: 0 10px 12px; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: light-dark(#f8fafc, #181b21) }
 .caption { font-size: 11px; letter-spacing: .1em; color: var(--dim); margin: 19px 10px 9px }
 .current, aside button { height: 34px; padding: 0 10px; border-radius: 6px; justify-content: flex-start }
@@ -217,6 +218,11 @@ footer span:first-child { display: block; max-width: 60%; user-select: text }
 .software-update progress { accent-color: var(--accent); width: 120px }
 .release-notes { white-space: pre-wrap; line-height: 1.6 }
 .diff { margin-top: 16px; max-height: 45vh; overflow: auto; border-block: 1px solid var(--line) }
+.diff-file { padding: 9px; font-weight: 550; overflow-wrap: anywhere; user-select: text }
+.diff-file + .diff-file, .diff section + section { border-top: 1px solid var(--line) }
+.commit-files { max-height: 30vh }
+.commit-message { display: grid; gap: 6px; margin-top: 16px }
+.commit-message input { padding: 7px 9px; background: var(--bg) }
 .diff .record { padding: 0 9px; height: 35px; width: max-content; min-width: 100%; user-select: text }
 .diff .record strong { max-width: none }
 .diff .record:nth-child(odd) { background: var(--raised) }
@@ -231,6 +237,9 @@ footer span:first-child { display: block; max-width: 60%; user-select: text }
   .info { padding-block: 6px }
 }
 @media (max-width: 930px) {
+  header { gap: 6px; padding-right: 10px }
+  header button { padding-inline: 8px }
+  .save-state { flex: none }
   :root { --rail: 145px }
   .file { margin-left: 4px }
   .counter { display: none }

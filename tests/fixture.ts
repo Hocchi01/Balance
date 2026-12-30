@@ -1,8 +1,21 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import { resolve, join } from 'node:path'
 import type { TestContext } from 'node:test'
 import schema from '../sample/tools/tables/schemas/monsters.schema.json'
 import { Projects } from '../src/main/projects'
+
+export function initRepo(cwd: string) {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+  git('init', '-q', '-b', 'main')
+  git('config', 'user.name', 'Balance Test')
+  git('config', 'user.email', 'balance@example.invalid')
+  git('config', 'commit.gpgSign', 'false')
+  git('config', 'core.hooksPath', '.git/no-hooks')
+  git('add', '.')
+  git('commit', '-qm', 'initial')
+  return git
+}
 
 export async function addTable(root: string, id: string) {
   const row = {

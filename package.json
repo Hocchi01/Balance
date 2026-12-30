@@ -1,7 +1,7 @@
 {
   "name": "balance",
   "productName": "Balance",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "面向 Godot 游戏的本地数值表编辑器",
   "main": "./out/main/index.js",

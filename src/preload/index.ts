@@ -16,6 +16,8 @@ const api: BalanceApi = {
   reloadProject: session => ipcRenderer.invoke('project:reload', session),
   switchTable: (session, id) => ipcRenderer.invoke('project:table', session, id),
   saveDraft: (session, patches) => ipcRenderer.invoke('project:draft', session, patches),
-  exportTable: (session, patches) => ipcRenderer.invoke('project:export', session, patches),
+  exportTables: (session, patches) => ipcRenderer.invoke('project:export', session, patches),
+  previewCommit: session => ipcRenderer.invoke('project:previewCommit', session),
+  commit: (session, message) => ipcRenderer.invoke('project:commit', session, message),
 }
 contextBridge.exposeInMainWorld('balance', api)

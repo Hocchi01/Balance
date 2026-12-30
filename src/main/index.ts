@@ -143,6 +143,8 @@ else {
     }))
     handle('project:draft', async (_, session, patches) => (await projects()).save(session, patches))
     handle('project:export', async (_, session, patches) => (await projects()).export(session, patches))
+    handle('project:previewCommit', async (_, session) => (await projects()).previewCommit(session))
+    handle('project:commit', async (_, session, message) => (await projects()).commit(session, message))
     createWindow()
     app.on('activate', () => {
       if (!BrowserWindow.getAllWindows().length) createWindow()
